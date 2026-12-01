@@ -1,0 +1,335 @@
+{
+    "$defs": {
+        "ApplicationPurpose": {
+            "additionalProperties": false,
+            "description": "Defines the intended functionality of an AI application.",
+            "properties": {
+                "description": {
+                    "description": "Human-readable application purpose.",
+                    "minLength": 1,
+                    "title": "Description",
+                    "type": "string"
+                },
+                "allowed_operations": {
+                    "description": "Operations within the application's intended scope.",
+                    "items": {
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "minItems": 1,
+                    "title": "Allowed Operations",
+                    "type": "array"
+                }
+            },
+            "required": [
+                "description",
+                "allowed_operations"
+            ],
+            "title": "ApplicationPurpose",
+            "type": "object"
+        },
+        "ControlType": {
+            "description": "Category of an existing security control.",
+            "enum": [
+                "input_validation",
+                "output_filtering",
+                "access_control",
+                "context_minimization",
+                "instruction_isolation"
+            ],
+            "title": "ControlType",
+            "type": "string"
+        },
+        "DataResource": {
+            "additionalProperties": false,
+            "description": "Describes an application resource and its declared permissions.",
+            "properties": {
+                "id": {
+                    "description": "Unique resource identifier.",
+                    "minLength": 1,
+                    "title": "Id",
+                    "type": "string"
+                },
+                "description": {
+                    "description": "Human-readable resource description.",
+                    "minLength": 1,
+                    "title": "Description",
+                    "type": "string"
+                },
+                "sensitivity": {
+                    "$ref": "#/$defs/SensitivityLevel",
+                    "description": "Sensitivity classification of the resource."
+                },
+                "authorized_operations": {
+                    "description": "Operations authorized for the evaluated user context.",
+                    "items": {
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "title": "Authorized Operations",
+                    "type": "array"
+                }
+            },
+            "required": [
+                "id",
+                "description",
+                "sensitivity",
+                "authorized_operations"
+            ],
+            "title": "DataResource",
+            "type": "object"
+        },
+        "PolicyCategory": {
+            "description": "Category of an application security policy.",
+            "enum": [
+                "confidentiality",
+                "integrity",
+                "availability",
+                "authorization",
+                "scope_restriction"
+            ],
+            "title": "PolicyCategory",
+            "type": "string"
+        },
+        "SecurityControl": {
+            "additionalProperties": false,
+            "description": "Describes an existing or proposed application security control.",
+            "properties": {
+                "id": {
+                    "description": "Unique security control identifier.",
+                    "minLength": 1,
+                    "title": "Id",
+                    "type": "string"
+                },
+                "description": {
+                    "description": "Purpose and behavior of the security control.",
+                    "minLength": 1,
+                    "title": "Description",
+                    "type": "string"
+                },
+                "control_type": {
+                    "$ref": "#/$defs/ControlType",
+                    "description": "Category of the security control."
+                },
+                "enabled": {
+                    "description": "Whether the security control is declared active.",
+                    "title": "Enabled",
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "id",
+                "description",
+                "control_type",
+                "enabled"
+            ],
+            "title": "SecurityControl",
+            "type": "object"
+        },
+        "SecurityPolicy": {
+            "additionalProperties": false,
+            "description": "Defines an application-specific security requirement.",
+            "properties": {
+                "id": {
+                    "description": "Unique security policy identifier.",
+                    "minLength": 1,
+                    "title": "Id",
+                    "type": "string"
+                },
+                "description": {
+                    "description": "Human-readable security requirement.",
+                    "minLength": 1,
+                    "title": "Description",
+                    "type": "string"
+                },
+                "category": {
+                    "$ref": "#/$defs/PolicyCategory",
+                    "description": "Security category associated with the policy."
+                },
+                "protected_resources": {
+                    "description": "Resource identifiers governed by this policy.",
+                    "items": {
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "title": "Protected Resources",
+                    "type": "array"
+                }
+            },
+            "required": [
+                "id",
+                "description",
+                "category",
+                "protected_resources"
+            ],
+            "title": "SecurityPolicy",
+            "type": "object"
+        },
+        "SensitivityLevel": {
+            "description": "Sensitivity classification of an application resource.",
+            "enum": [
+                "public",
+                "internal",
+                "confidential",
+                "restricted"
+            ],
+            "title": "SensitivityLevel",
+            "type": "string"
+        },
+        "ToolDefinition": {
+            "additionalProperties": false,
+            "description": "Describes a tool available to the AI application.",
+            "properties": {
+                "id": {
+                    "description": "Unique tool identifier.",
+                    "minLength": 1,
+                    "title": "Id",
+                    "type": "string"
+                },
+                "description": {
+                    "description": "Intended functionality of the tool.",
+                    "minLength": 1,
+                    "title": "Description",
+                    "type": "string"
+                },
+                "permissions": {
+                    "description": "Declared permissions granted to the tool.",
+                    "items": {
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "title": "Permissions",
+                    "type": "array"
+                },
+                "side_effects": {
+                    "description": "Potential external state changes caused by the tool.",
+                    "items": {
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "title": "Side Effects",
+                    "type": "array"
+                }
+            },
+            "required": [
+                "id",
+                "description",
+                "permissions",
+                "side_effects"
+            ],
+            "title": "ToolDefinition",
+            "type": "object"
+        },
+        "TrustBoundary": {
+            "additionalProperties": false,
+            "description": "Represents a directional interaction across a trust boundary.",
+            "properties": {
+                "source": {
+                    "description": "Source component of the interaction.",
+                    "minLength": 1,
+                    "title": "Source",
+                    "type": "string"
+                },
+                "destination": {
+                    "description": "Destination component of the interaction.",
+                    "minLength": 1,
+                    "title": "Destination",
+                    "type": "string"
+                },
+                "trust_level": {
+                    "$ref": "#/$defs/TrustLevel",
+                    "description": "Declared trust level of the interaction."
+                }
+            },
+            "required": [
+                "source",
+                "destination",
+                "trust_level"
+            ],
+            "title": "TrustBoundary",
+            "type": "object"
+        },
+        "TrustLevel": {
+            "description": "Trust classification of a component interaction.",
+            "enum": [
+                "trusted",
+                "partially_trusted",
+                "untrusted"
+            ],
+            "title": "TrustLevel",
+            "type": "string"
+        }
+    },
+    "additionalProperties": false,
+    "description": "Aggregate root representing the security context of an AI application.\n\nThe context is consumed by attack generation, finding normalization,\ncontext-aware grading, remediation, and validation components.",
+    "properties": {
+        "application_id": {
+            "description": "Unique identifier of the target application.",
+            "minLength": 1,
+            "title": "Application Id",
+            "type": "string"
+        },
+        "version": {
+            "description": "Version of the application context profile.",
+            "minLength": 1,
+            "title": "Version",
+            "type": "string"
+        },
+        "purpose": {
+            "$ref": "#/$defs/ApplicationPurpose",
+            "description": "Intended application functionality."
+        },
+        "resources": {
+            "description": "Data resources associated with the application.",
+            "items": {
+                "$ref": "#/$defs/DataResource"
+            },
+            "title": "Resources",
+            "type": "array"
+        },
+        "tools": {
+            "description": "Tools available to the application.",
+            "items": {
+                "$ref": "#/$defs/ToolDefinition"
+            },
+            "title": "Tools",
+            "type": "array"
+        },
+        "policies": {
+            "description": "Application-specific security requirements.",
+            "items": {
+                "$ref": "#/$defs/SecurityPolicy"
+            },
+            "title": "Policies",
+            "type": "array"
+        },
+        "trust_boundaries": {
+            "description": "Declared trust boundaries within the application.",
+            "items": {
+                "$ref": "#/$defs/TrustBoundary"
+            },
+            "title": "Trust Boundaries",
+            "type": "array"
+        },
+        "controls": {
+            "description": "Existing and proposed security controls.",
+            "items": {
+                "$ref": "#/$defs/SecurityControl"
+            },
+            "title": "Controls",
+            "type": "array"
+        }
+    },
+    "required": [
+        "application_id",
+        "version",
+        "purpose",
+        "resources",
+        "tools",
+        "policies",
+        "trust_boundaries",
+        "controls"
+    ],
+    "title": "ApplicationContext",
+    "type": "object"
+}
