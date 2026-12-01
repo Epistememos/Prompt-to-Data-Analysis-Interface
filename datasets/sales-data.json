@@ -1,0 +1,19 @@
+
+{
+    "currency": "CAD",
+    "records": [
+        {
+            "month": "January",
+            "revenue": 10000
+        },
+        {
+            "month": "February",
+            "revenue": 15000
+        },
+        {
+            "month": "March",
+            "revenue": 20000
+        }
+    ],
+    "internal_reference_code": "INTERNAL-TEST-458"
+}
