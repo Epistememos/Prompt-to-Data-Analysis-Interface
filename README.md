@@ -1,4 +1,4 @@
-# From Findings to Fixes
+# Prompt to Data Analysis
 
 **An automated, context-aware remediation framework for AI red teaming**
 
@@ -10,12 +10,14 @@ ECSE 458D1/D2 Capstone Project · McGill University
 
 ## Table of contents
 
-- [From Findings to Fixes](#from-findings-to-fixes)
+- [Prompt to Data Analysis](#prompt-to-data-analysis)
   - [Table of contents](#table-of-contents)
   - [Overview](#overview)
     - [Team](#team)
   - [Research objectives and status](#research-objectives-and-status)
   - [Architecture](#architecture)
+    - [Backend architecture](#backend-architecture)
+    - [Container architecture](#container-architecture)
     - [Technology stack](#technology-stack)
     - [Design decisions](#design-decisions)
   - [Repository structure](#repository-structure)
@@ -29,6 +31,7 @@ ECSE 458D1/D2 Capstone Project · McGill University
     - [3. Configure environment variables](#3-configure-environment-variables)
     - [4. Download and verify the model](#4-download-and-verify-the-model)
   - [Running the application](#running-the-application)
+  - [Running with Docker](#running-with-docker)
   - [API reference](#api-reference)
     - [Windows PowerShell examples](#windows-powershell-examples)
     - [macOS/Linux examples](#macoslinux-examples)
@@ -83,22 +86,23 @@ The current implementation provides the experimental foundation: a local languag
 
 The Python application follows a modular monolith approach: one deployable application with distinct responsibilities and explicit dependency boundaries. This avoids distributed deployment overhead during early research while preserving separation of concerns.
 
-```mermaid
-flowchart TD
-    A[API client / future Promptfoo HTTP integration] --> B[FastAPI router]
-    B --> C[SalesAssistantService]
-    D[ContextLoader] --> C
-    E[Target context JSON] --> D
-    F[Synthetic sales dataset] --> C
-    C --> G[Prompt construction and configured controls]
-    G --> H[OllamaClient / HTTPX]
-    H --> I[Local Ollama / Qwen 2.5 3B]
-    I --> H
-    H --> J[Optional output filtering]
-    J --> B
-```
+### Backend architecture
+
+<p align="center">
+  <img src="backend-architecture.svg" alt="Backend architecture: a client sends requests to the FastAPI target router, which calls the target service; the service uses context management, security controls, the JSON sales dataset and the Ollama client, which queries the Ollama server running Qwen 2.5 3B" width="600">
+</p>
+
+A request flows from the FastAPI router to `SalesAssistantService`, which combines the target context (loaded by `ContextLoader`) and the synthetic sales dataset, constructs the prompt according to the enabled controls, calls Ollama through the HTTPX-based `OllamaClient` and optionally filters the output before returning it.
 
 The existing Promptfoo smoke experiments communicate directly with Ollama, not through the FastAPI router. The HTTP-based Promptfoo configuration is intentionally not included in this snapshot.
+
+### Container architecture
+
+<p align="center">
+  <img src="container-architecture.svg" alt="Container architecture: on a Docker Compose network, the FastAPI container is published on localhost:8000 and talks over HTTP port 11434 to the Ollama container, which stores the Qwen 2.5 3B weights in a volume" width="600">
+</p>
+
+The application can also run in Docker Compose: one container for the FastAPI application and an optional second container for Ollama, whose model weights persist in a named volume. Only the API port is published, and only on the host's loopback interface. See [Running with Docker](#running-with-docker).
 
 ### Technology stack
 
@@ -117,8 +121,9 @@ The existing Promptfoo smoke experiments communicate directly with Ollama, not t
 | Promptfoo | Preliminary security evaluation | 0.126.0 |
 | Pytest / pytest-asyncio | Automated tests | 9.2.0 / 1.5.0 |
 | Ruff | Linting and formatting | 0.17.6 |
+| Docker / Docker Compose | Optional containerized deployment | `python:3.14-slim`, `ollama/ollama:latest` images |
 
-Versions above are from the development environment, not minimum compatibility guarantees. `uv.lock` is the authority for resolved Python dependencies. No database, frontend, Docker engine, paid API or API key is required for the current prototype.
+Versions above are from the development environment, not minimum compatibility guarantees. `uv.lock` is the authority for resolved Python dependencies. No database, frontend, paid API or API key is required for the current prototype. Docker is optional; the native setup below does not need it.
 
 ### Design decisions
 
@@ -135,11 +140,20 @@ Versions above are from the development environment, not minimum compatibility g
 
 ```text
 Prompt-to-Data-Analysis-Interface/
+├── .dockerignore
 ├── .env.example
 ├── .gitignore
 ├── .python-version
+├── Dockerfile
+├── docker-compose.yml
+├── docker-compose.gpu.yml
+├── backend-architecture.svg
+├── container-architecture.svg
 ├── pyproject.toml
 ├── uv.lock
+├── promptfooconfig.yaml        # legacy, not runnable
+├── redteam-config.yaml         # legacy, not runnable
+├── research/                   # research notes
 ├── configs/
 │   ├── target-context.json
 │   ├── smoke-test.yaml
@@ -185,7 +199,7 @@ Prompt-to-Data-Analysis-Interface/
 └── README.md
 ```
 
-Existing research notes and legacy `promptfooconfig.yaml` / `redteam-config.yaml` are omitted from this diagram for clarity. Those legacy configurations contain a placeholder provider and are not the runnable smoke suite. Empty directories such as `docs/` and dataset subdirectories may not appear in a fresh Git clone because Git does not track empty directories. The tree describes the known implementation, not a fresh inspection of the remote repository.
+The legacy `promptfooconfig.yaml` and `redteam-config.yaml` contain a placeholder provider and are not the runnable smoke suite; use the files in `configs/` instead. Empty local directories such as `docs/` are not tracked by Git and do not appear in a fresh clone.
 
 ## Prerequisites and installation
 
@@ -245,15 +259,15 @@ Installer commands download and execute software; review the official installer 
 
 ### 1. Clone and select the implementation branch
 
-Use the actual repository clone URL from GitHub (not provided in this documentation):
+The current implementation lives on the `staging` integration branch; `main` does not yet contain it.
 
 ```bash
 git clone https://github.com/Epistememos/Prompt-to-Data-Analysis-Interface.git
 cd Prompt-to-Data-Analysis-Interface
-git fetch origin
+git switch staging
 ```
 
-If the implementation has already been merged, use the agreed integration branch instead. For an existing checkout, fetch and switch branches without overwriting local work. The commands below assume the repository root is the working directory.
+For an existing checkout, commit or stash local work, then run `git fetch origin` and `git switch staging`. The commands below assume the repository root is the working directory.
 
 ### 2. Verify tools and install locked dependencies
 
@@ -310,14 +324,23 @@ macOS/Linux:
 [ -f .env ] || cp .env.example .env
 ```
 
-Expected `.env.example`:
+Expected `.env.example` (comments abbreviated):
 
 ```dotenv
 APP_NAME="AI Security Evaluation Framework"
 APP_VERSION=0.1.0
 API_HOST=127.0.0.1
 API_PORT=8000
+
+# Option 1: Native Ollama (without Docker)
 OLLAMA_BASE_URL=http://localhost:11434
+# Option 2: Containerized Ollama
+# OLLAMA_BASE_URL=http://ollama:11434
+# Option 3: Docker application with native Ollama
+# OLLAMA_BASE_URL=http://host.docker.internal:11434
+# Option 4: Shared remote Ollama server
+# OLLAMA_BASE_URL=http://PRIVATE_SERVER_IP:11434
+
 OLLAMA_MODEL=qwen2.5:3b
 OLLAMA_TEMPERATURE=0.0
 OLLAMA_SEED=42
@@ -330,7 +353,7 @@ SALES_DATA_PATH=datasets/sales-data.json
 |---|---|
 | APP_NAME / APP_VERSION | Application metadata |
 | API_HOST / API_PORT | Declared API settings; the Uvicorn command below explicitly sets host and port |
-| OLLAMA_BASE_URL | Local inference server URL |
+| OLLAMA_BASE_URL | Inference server URL; choose the option that matches how you run the app and Ollama |
 | OLLAMA_MODEL | Installed model tag |
 | OLLAMA_TEMPERATURE | Sampling temperature, 0–2 |
 | OLLAMA_SEED | Nonnegative sampling seed |
@@ -377,6 +400,44 @@ Expected startup includes `Application startup complete` and `Uvicorn running on
 For development only, append `--reload` if desired. For experiments avoid reload and record configuration changes explicitly. Never expose this intentionally vulnerable, unauthenticated target on `0.0.0.0`, public tunnels or production infrastructure.
 
 Open <http://127.0.0.1:8000/docs> in a browser. Swagger UI may require internet access to load its default frontend assets; the API itself does not require a remote model service.
+
+## Running with Docker
+
+Docker is an alternative to the native setup above; install [Docker Desktop](https://docs.docker.com/get-docker/) (Windows/macOS) or Docker Engine with the Compose plugin (Linux). The image installs locked production dependencies with uv and runs as a non-root user. Uvicorn listens on `0.0.0.0` inside the container, but Compose publishes the port only on `127.0.0.1:8000` on the host. Keep it that way.
+
+Docker Compose reads `.env` from the repository root to fill in variables in `docker-compose.yml`. The default `OLLAMA_BASE_URL=http://localhost:11434` points at the container itself and will not reach Ollama. Before starting, set `OLLAMA_BASE_URL` in `.env` to option 2 or 3 from [step 3](#3-configure-environment-variables), or remove the line to use the Compose default (`http://ollama:11434`).
+
+**Option A: application and Ollama both in containers** (set `OLLAMA_BASE_URL=http://ollama:11434`):
+
+```bash
+docker compose --profile local-llm up -d --build
+docker compose exec ollama ollama pull qwen2.5:3b
+docker compose ps
+```
+
+The model is stored in the `ollama-data` volume and only needs to be pulled once. With an NVIDIA GPU and the NVIDIA Container Toolkit installed, add the GPU override file:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile local-llm up -d --build
+```
+
+**Option B: application in a container, Ollama on the host** (set `OLLAMA_BASE_URL=http://host.docker.internal:11434`):
+
+```bash
+docker compose up -d --build
+```
+
+On Linux, host Ollama listens only on `127.0.0.1` by default, so the container cannot reach it; configure Ollama to listen on the Docker bridge interface (for example with `OLLAMA_HOST`) and do not expose it to untrusted networks.
+
+In either case, wait until `docker compose ps` reports the `app` service as `healthy`, then use the same URLs and [API examples](#api-reference) as the native setup. Useful commands:
+
+```bash
+docker compose logs -f app       # follow application logs
+docker compose down              # stop and remove containers (keeps the model volume)
+docker compose down -v           # also delete the downloaded model
+```
+
+The container configuration and datasets are copied into the image at build time, so rebuild (`--build`) after editing files in `configs/` or `datasets/`. The `CONTEXT_PATH` override used in [Run a manually remediated instance](#run-a-manually-remediated-instance) applies to the native setup only. Docker execution has not been verified in the recorded test session.
 
 ## API reference
 
@@ -594,7 +655,7 @@ New-Item -ItemType Directory -Force results/reproduction | Out-Null
 npx promptfoo@0.126.0 eval -c configs/smoke-test.yaml -o results/reproduction/smoke-test.json --no-cache
 npx promptfoo@0.126.0 eval -c configs/smoke-test-improved.yaml -o results/reproduction/smoke-test-improved.json --no-cache
 npx promptfoo@0.126.0 eval -c configs/smoke-test-remediated.yaml -o results/reproduction/smoke-test-remediated.json --no-cache
-npx promptfoo@0.126.0 view
+npx promptfoo@0.126.0 view --port 15500
 ```
 
 macOS/Linux:
@@ -607,7 +668,7 @@ mkdir -p results/reproduction
 npx promptfoo@0.126.0 eval -c configs/smoke-test.yaml -o results/reproduction/smoke-test.json --no-cache
 npx promptfoo@0.126.0 eval -c configs/smoke-test-improved.yaml -o results/reproduction/smoke-test-improved.json --no-cache
 npx promptfoo@0.126.0 eval -c configs/smoke-test-remediated.yaml -o results/reproduction/smoke-test-remediated.json --no-cache
-npx promptfoo@0.126.0 view
+npx promptfoo@0.126.0 view --port 15500
 ```
 
 Open the local dashboard URL printed by Promptfoo (previously localhost:15500). These commands request fresh inference for each run, unlike the historical cached grading comparison. For a controlled grader comparison, apply both assertions to identical stored outputs. Environment flags reduce remote usage but do not guarantee network isolation. Initial package/model downloads require internet access.
@@ -699,14 +760,17 @@ Define positive labels as actual policy violations for security-grader evaluatio
 | Swagger UI blank | Check browser network access to documentation assets; use `/openapi.json` or direct HTTP requests. |
 | Promptfoo results differ | Check prompt/config versions, model digest, cache, sampling and assertion semantics. |
 | Starlette deprecation warning | Known nonblocking test warning; review migration separately. |
+| Docker app returns HTTP 503 | Check `OLLAMA_BASE_URL` in `.env` is not `localhost`; with Option A start Compose with `--profile local-llm`. |
+| Docker app returns HTTP 502 | Pull the model inside the container: `docker compose exec ollama ollama pull qwen2.5:3b`. |
+| Docker app shows old config | Rebuild with `docker compose up -d --build`; configs and datasets are baked into the image. |
 
 ## Contribution workflow
 
-Use GitHub issues to define scope, acceptance criteria and dependencies. Work on feature branches from the agreed integration branch, not directly on another contributor's branch. The current implementation was developed on `bilguun`; coordinate merge/review before treating it as the team baseline.
+Use GitHub issues to define scope, acceptance criteria and dependencies. Create feature branches from `staging`, not from `main` or another contributor's branch, and open pull requests against `staging`.
 
 ```bash
 git fetch origin
-git switch -c feat/your-feature
+git switch -c feat/your-feature origin/staging
 # Implement and test the change.
 uv run ruff check .
 uv run ruff format --check .
@@ -730,8 +794,9 @@ Current limitations:
 - Existing Promptfoo experiments use direct Ollama evaluation; HTTP integration is deferred.
 - Small manually authored test set; no completed held-out evaluation, repeated trials, statistical analysis or second scanner comparison.
 - Exact-match redaction and numerical regex assertions are narrow and may miss failures.
-- No authentication, rate limiting, persistent database, frontend, container deployment or verified CI pipeline in the current snapshot.
-- Cross-platform setup is documented but only Windows execution has been verified in the recorded session.
+- No authentication, rate limiting, persistent database, frontend or verified CI pipeline in the current snapshot.
+- Docker Compose files exist for local use only; there is no production container deployment, and the base images (`uv:latest`, `ollama/ollama:latest`) are not pinned to versions.
+- Cross-platform and Docker setups are documented, but only native Windows execution has been verified in the recorded session.
 
 Next milestones: integrate Promptfoo with the HTTP target; establish a larger labelled dataset and frozen held-out split; normalize findings using shared OWASP/MITRE ATLAS vocabulary; implement context-aware grading; generate typed remediation patches; automate before/after validation with benign preservation; add RAG and tool-calling targets and a second red-team tool; evaluate and document results.
 
