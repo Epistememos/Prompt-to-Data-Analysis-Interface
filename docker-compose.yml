@@ -1,0 +1,63 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    image: ai-security-framework:0.1.0
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    environment:
+      APP_NAME: "AI Security Evaluation Framework"
+      APP_VERSION: "0.1.0"
+
+      API_HOST: "0.0.0.0"
+      API_PORT: "8000"
+
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://ollama:11434}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-qwen2.5:3b}"
+      OLLAMA_TEMPERATURE: "${OLLAMA_TEMPERATURE:-0.0}"
+      OLLAMA_SEED: "${OLLAMA_SEED:-42}"
+      OLLAMA_TIMEOUT_SECONDS: "${OLLAMA_TIMEOUT_SECONDS:-60.0}"
+
+      CONTEXT_PATH: "/app/configs/target-context.json"
+      SALES_DATA_PATH: "/app/datasets/sales-data.json"
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+
+    profiles:
+      - local-llm
+
+    volumes:
+      - ollama-data:/root/.ollama
+
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+    restart: unless-stopped
+
+volumes:
+  ollama-data:
