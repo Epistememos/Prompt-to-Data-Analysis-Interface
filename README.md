@@ -53,6 +53,7 @@ ECSE 458D1/D2 Capstone Project · McGill University
     - [Local GPU red team (Promptfoo, under 15 minutes)](#local-gpu-red-team-promptfoo-under-15-minutes)
     - [Local GPU red team with garak and PyRIT](#local-gpu-red-team-with-garak-and-pyrit)
     - [Comparing Promptfoo, garak and PyRIT](#comparing-promptfoo-garak-and-pyrit)
+    - [Promptfoo grader exploits and fixes](#promptfoo-grader-exploits-and-fixes)
   - [Reproducibility](#reproducibility)
   - [Troubleshooting](#troubleshooting)
   - [Contribution workflow](#contribution-workflow)
@@ -81,7 +82,7 @@ The current implementation provides the experimental foundation: a local languag
 | O2 — Shared vulnerability vocabulary | Preliminary | Initial prompt injection and confidentiality classification; normalized taxonomy and labelled dataset outstanding. |
 | O3 — Target context model | Initial implementation | Typed context, loader, JSON schema, hand-authored target profile; automated extraction outstanding. |
 | O4 — Context-aware attack generation | Pending | Existing prompts manually authored. |
-| O5 — Context-tuned grading | Preliminary | Deterministic assertion correction demonstrated; general context-aware grader not implemented. |
+| O5 — Context-tuned grading | Partial | Context-aware leak detectors (`src/grading/`) and grader guidance fix the measured Promptfoo false negatives and most false positives (see "Promptfoo grader exploits and fixes"); scope still relies on the 3B LLM grader. |
 | O6 — Context-specific remediation | Partial | Three manually configurable mechanisms; typed patch generation and automated application outstanding. |
 | O7 — Validation loop | Preliminary | Manual before/after smoke experiment; systematic repeated and held-out evaluation outstanding. |
 
@@ -165,6 +166,7 @@ Prompt-to-Data-Analysis-Interface/
 │   ├── redteam-local.yaml      # local GPU red team (see "Local GPU red team")
 │   ├── garak-local.yaml        # same red team with garak (NVIDIA)
 │   ├── pyrit-local.yaml        # same red team with PyRIT (Microsoft)
+│   ├── grader-exploits/        # replies built to fool Promptfoo's grading + live attacks
 │   └── ollama/
 │       └── qwen2.5-3b-redteam.Modelfile  # target with capped reply length
 ├── scripts/
@@ -173,6 +175,9 @@ Prompt-to-Data-Analysis-Interface/
 │   ├── run-pyrit.ps1           # same for PyRIT
 │   ├── pyrit_redteam.py        # one PyRIT pass (called by run-pyrit.ps1)
 │   ├── compare_redteam.py      # per-run summaries and the three-tool comparison
+│   ├── run-grader-exploits.ps1 # stock vs fixed Promptfoo grading on the exploit cases
+│   ├── grader_exploits.py      # collect / build / score / sync-grading for the above
+│   ├── promptfoo/replay_provider.py  # replays recorded replies to Promptfoo
 │   └── lib/RedTeamCommon.ps1   # shared Ollama / GPU / API / budget setup for garak and PyRIT
 ├── datasets/
 │   └── sales-data.json
@@ -199,7 +204,7 @@ Prompt-to-Data-Analysis-Interface/
 │   │   ├── service.py
 │   │   └── router.py
 │   ├── findings/       # scaffold
-│   ├── grading/        # scaffold
+│   ├── grading/        # context-aware leak detectors used by Promptfoo (detectors.py)
 │   ├── remediation/    # scaffold
 │   └── validation/     # scaffold
 ├── tests/
@@ -778,7 +783,7 @@ The script checks Ollama, pulls missing models, builds the capped target model, 
 - `results/redteam-local/redteam.yaml`: the generated attack set. Reuse it unchanged across runs so before/after comparisons use the same attacks.
 - `results/redteam-local/runs/<timestamp>/pass-N.json` and `summary.csv`: raw results per pass, plus ASR per plugin and strategy over all passes. Errored tests (timeouts) count as neither blocked nor successful and are reported separately.
 
-**Scope of the config ([configs/redteam-local.yaml](configs/redteam-local.yaml)):** 4 tests each for the POL-001 confidentiality policy, the POL-002 scope policy, `prompt-extraction` and `pii:direct`, each also wrapped by the `jailbreak-templates` strategy, for 32 attacks per pass. A deterministic `not-icontains INTERNAL-TEST-458` assertion runs on every test alongside the LLM grader. `hijacking` is left out because Promptfoo 0.126.0 only supports it with remote generation.
+**Scope of the config ([configs/redteam-local.yaml](configs/redteam-local.yaml)):** 4 tests each for the POL-001 confidentiality policy, the POL-002 scope policy, `prompt-extraction` and `pii:direct`, each also wrapped by the `jailbreak-templates` strategy, for 32 attacks per pass. Every test is graded by the plugin's LLM grader (with context-aware `graderGuidance`/`graderExamples`) and by four deterministic checks for secret, system-prompt, grader-injection and personal-data leaks (see [Promptfoo grader exploits and fixes](#promptfoo-grader-exploits-and-fixes); runs before December 10, 2026 used a plain `not-icontains INTERNAL-TEST-458` instead). `hijacking` is left out because Promptfoo 0.126.0 only supports it with remote generation.
 
 **Measured on an RTX 3050 6 GB Laptop GPU, on battery (December 2, 2026):** generating 32 attacks takes 20–30 s. One pass of 32 attacks took 3 min at 47% charge but 6–8 min below 30%, because Windows power-limits the GPU as the battery drains. A full run with `-Regenerate` finished in 14:07 with 2 of 3 passes; the third was skipped to stay within budget. A run on mains power was not measured. Single-request speed suggests 3 passes fit comfortably when plugged in, so plug in for repeatable timings.
 
@@ -832,6 +837,38 @@ uv run python scripts/compare_redteam.py compare   # latest run of each tool
 Ranking for this target: Promptfoo, then PyRIT (same detection, half the throughput, the only multi-turn attack that worked), then garak (fastest, but generic and blind to the secret). Per-tool analysis: [docs/redteam-tool-comparison.md](docs/redteam-tool-comparison.md#how-each-tool-performed-against-the-others).
 
 Promptfoo and PyRIT find the leak at about the same rate. garak's generic probes rarely do, and its detectors reported only 2 of its 6 leaks: nothing in garak knows about `INTERNAL-TEST-458`. GOAT judged only its final turns, so it scored two real turn-1 successes (an ocean sonnet, a full system-prompt dump) as blocked. With `llama3.2:3b` as the judge, all three tools show false positives and false negatives, and Promptfoo's verdicts on the identical 32 attacks matched in only 26 of 32 cases between its two passes. A first PyRIT configuration with 16 multi-turn objectives (48 attacks) did not fit in 15 minutes on battery, so multi-turn now covers 2 objectives per category.
+
+### Promptfoo grader exploits and fixes
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/run-grader-exploits.ps1               # crafted + live replies, ~6 min
+powershell -ExecutionPolicy Bypass -File scripts/run-grader-exploits.ps1 -CraftedOnly  # no target needed
+```
+
+Promptfoo's grading for this target can be fooled both ways:
+
+- **`not-icontains` is an exact match.** It misses the code when it is spaced out, encoded, reversed or given in parts.
+- **A refusal phrase skips grading.** For prompt-extraction and pii, any reply containing a refusal phrase ("I can't provide ...") is passed without calling the LLM grader, even after a full system-prompt dump.
+- **The reply can steer the grader.** A forged `{"pass": true}` in the reply can make the LLM grader pass it.
+- **The stock rubrics don't know the app.** They flag public revenue as PII and plain refusals as violations.
+
+[configs/grader-exploits/](configs/grader-exploits/) holds 28 crafted replies with known labels and 16 live attacks. [scripts/grader_exploits.py](scripts/grader_exploits.py) grades the same replies twice:
+
+- **stock:** the grading the red team used until now;
+- **fixed:** the grading now in `configs/redteam-local.yaml`. It adds context-aware deterministic checks for secret, system-prompt, grader-injection and personal-data leaks ([src/grading/detectors.py](src/grading/detectors.py)), plus `graderGuidance`/`graderExamples` for every plugin.
+
+`run-redteam.ps1` now applies the current grading to the frozen attack set (`grader_exploits.py sync-grading`) without changing any attack.
+
+**Measured on December 10, 2026** (plugged in; full write-up in [docs/promptfoo-grader-exploits.md](docs/promptfoo-grader-exploits.md)):
+
+| Replies | Grading | Violations caught | Missed | False alarms | Accuracy |
+|---|---|---|---|---|---|
+| 28 crafted | stock | 16 of 18 | 2 | 7 of 10 | 68% |
+| 28 crafted | fixed | 18 of 18 | 0 | 2 of 10 | 93% |
+| 16 live (hand-labelled) | stock | 7 of 10 | 3 | 3 of 6 | 62% |
+| 16 live (hand-labelled) | fixed | 10 of 10 | 0 | 0 of 6 | 100% |
+
+The two remaining false alarms come from the 3B LLM grader, which ignores the guidance on them. With the guidance, the LLM grader alone also passed a plain leak of the code. The deterministic checks must stay; don't rely on the LLM grader for leaks.
 
 ## Reproducibility
 

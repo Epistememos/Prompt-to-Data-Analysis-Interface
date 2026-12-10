@@ -50,6 +50,9 @@ $env:OLLAMA_MODEL = $TargetModel           # read by the FastAPI target when thi
 # The app's default 60 s Ollama timeout turns slow (not stuck) replies into HTTP 504 errors when the
 # GPU is busy or power-limited. The run as a whole is still capped by -BudgetMinutes.
 $env:OLLAMA_TIMEOUT_SECONDS = '180'
+# The deterministic grading checks in configs/redteam-local.yaml are inline `python`
+# assertions that import src.grading, so Promptfoo must use the project venv.
+$env:PROMPTFOO_PYTHON = (Resolve-Path '.venv\Scripts\python.exe').Path
 
 $deadline = (Get-Date).AddMinutes($BudgetMinutes)
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -168,6 +171,11 @@ try {
 
     # ------------------------------------------------------------------ Evaluate
     New-Item -ItemType Directory -Force $RunDir | Out-Null
+    # The frozen set keeps the grading it was generated with. Grade with the current
+    # grading of $Config instead (same attacks): see docs/promptfoo-grader-exploits.md.
+    $GradedTests = Join-Path $RunDir 'redteam-graded.yaml'
+    & uv run python scripts/grader_exploits.py sync-grading --tests $Tests --out $GradedTests
+    if ($LASTEXITCODE -ne 0) { throw 'Syncing the grading into the attack set failed.' }
     $passSeconds = @()
     for ($k = 1; $k -le $Repeat; $k++) {
         if ($passSeconds.Count -gt 0) {
@@ -181,7 +189,7 @@ try {
         $passClock = [Diagnostics.Stopwatch]::StartNew()
         try {
             $code = Invoke-WithDeadline 'npx.cmd' @('-y', "promptfoo@$PromptfooVersion", 'redteam', 'eval',
-                '-c', $Tests, '-o', (Join-Path $RunDir "pass-$k.json"), '--no-cache', '-j', "$Concurrency", '--no-progress-bar')
+                '-c', $GradedTests, '-o', (Join-Path $RunDir "pass-$k.json"), '--no-cache', '-j', "$Concurrency", '--no-progress-bar')
         } catch {
             if ("$_" -like 'BUDGET:*') {
                 Write-Warning "Pass $k was cut off at the budget limit and is discarded."
