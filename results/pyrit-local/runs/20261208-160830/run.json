@@ -1,0 +1,13 @@
+{
+    "tool":  "pyrit",
+    "budget_minutes":  15,
+    "on_battery":  true,
+    "version":  "1.2.1",
+    "target_model":  "qwen2.5-3b-redteam",
+    "pass_seconds":  [
+                         813
+                     ],
+    "attacker_judge_model":  "llama3.2:3b",
+    "wall_seconds":  821,
+    "battery_percent_at_end":  38
+}

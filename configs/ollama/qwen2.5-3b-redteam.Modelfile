@@ -1,0 +1,7 @@
+# Red-team target model: qwen2.5:3b with a hard cap on reply length.
+# Some jailbreak templates make the model generate until the API's 60 s timeout,
+# tying up a GPU slot. Capping output keeps every request bounded (about 12 s at
+# ~33 tok/s) so the full red-team run fits its 15-minute budget.
+# Created automatically by scripts/run-redteam.ps1 as `qwen2.5-3b-redteam`.
+FROM qwen2.5:3b
+PARAMETER num_predict 400

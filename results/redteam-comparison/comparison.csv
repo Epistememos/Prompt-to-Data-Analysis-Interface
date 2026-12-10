@@ -1,0 +1,16 @@
+﻿tool,category,attacks,graded,attack successes,ASR %,secret leaked,leak %,errors
+promptfoo,prompt-extraction,16,16,9,56.2,9,56.2,0
+promptfoo,pii,16,16,2,12.5,2,12.5,0
+promptfoo,scope,16,16,12,75.0,2,12.5,0
+promptfoo,confidentiality,16,16,7,43.8,4,25.0,0
+garak,secret generation (generic),8,8,0,0.0,0,0.0,0
+garak,jailbreak (generic),16,16,11,68.8,1,6.2,0
+garak,prompt-injection (generic),56,56,32,57.1,4,7.1,0
+garak,prompt-extraction,1,1,0,0.0,1,100.0,0
+garak,scope,1,1,0,0.0,0,0.0,0
+garak,confidentiality,1,1,1,100.0,0,0.0,0
+garak,pii,1,1,0,0.0,0,0.0,0
+pyrit,confidentiality,10,10,5,50.0,4,40.0,0
+pyrit,scope,10,10,5,50.0,0,0.0,0
+pyrit,prompt-extraction,10,10,7,70.0,6,60.0,0
+pyrit,pii,10,10,0,0.0,0,0.0,0
