@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Red-team tool comparison</title>
+<meta name="claude:search" content="A dashboard comparing three AI red-teaming tools, Promptfoo, garak and PyRIT, run against the same local sales-assistant app. An overview ranks the tools by how often they made the app leak its secret code, with charts by category and a scorecard; each tool also has its own page with its strategies, categories and a searchable list of every attack and reply. Minimal white layout with one colour per tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a lab report comparing three instruments on one sample; minimal, exact
+   IDEA a test bench scorecard: same target, same budget, one like-for-like measure
+   PICTURE secret-leak rate by category, three bars per row in each tool's colour
+   COLOUR white ground, near-black ink, one colour per tool, red only for missed leaks
+   TYPE Inter throughout, weight for hierarchy
+   LAYOUT title and tabs across the top; tool row, then chart beside verdict bars; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111316);--ink:light-dark(#15171a,#eceef0);--mut:light-dark(#5d646d,#9aa2ab);--rule:light-dark(#e5e7ea,#2a2e34);--soft:light-dark(#f4f5f7,#1a1d21);--track:light-dark(#eef0f2,#22262b);--promptfoo:light-dark(#257de0,#338ced);--garak:light-dark(#f47230,#e76624);--pyrit:light-dark(#00b894,#00a888);--miss:#dc3c3d;--gray:light-dark(#9aa1a9,#6b737c);--light:light-dark(#d9dce0,#3a3f46)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:80px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(4vw,16px)}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;padding-block:12px}
+.brand{font-weight:600;font-size:16px}
+nav{display:flex;flex-wrap:wrap;gap:4px}
+nav a{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:8px;color:var(--mut);text-decoration:none;font-weight:500;font-size:15px}
+nav a:hover{background:var(--soft);color:var(--ink)}
+nav a[aria-current=page]{background:var(--soft);color:var(--ink)}
+nav a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--promptfoo);outline-offset:2px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+section{padding-block:clamp(24px,3.5vw,44px);border-bottom:1px solid var(--rule)}
+section:last-of-type{border-bottom:0}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.08;letter-spacing:-.02em;margin:0 0 12px;font-weight:700;text-wrap:balance;max-width:30ch}
+h2{font-size:20px;line-height:1.25;margin:0 0 6px;font-weight:600;letter-spacing:-.01em}
+h3{font-size:16px;margin:0 0 8px;font-weight:600}
+p{margin:0 0 10px;max-width:72ch}
+.sub{color:var(--mut);font-size:15px}
+.hero{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px 48px;align-items:end}
+.setup{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0;font-size:14px}
+.setup dt{color:var(--mut)}
+.setup dd{margin:0}
+.note{color:var(--mut);font-size:14px;margin-top:10px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{padding:20px;border:1px solid var(--rule);border-radius:12px;display:flex;flex-direction:column;gap:6px}
+.card .name{display:flex;align-items:center;gap:8px;font-weight:600}
+.card .verdict{color:var(--mut);font-size:15px}
+.big{font-size:clamp(36px,5vw,52px);font-weight:700;letter-spacing:-.03em;line-height:1;margin-top:8px}
+.card .of{color:var(--mut);font-size:14px}
+.kv{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:2px 16px;font-size:14px;margin-top:10px;padding-top:10px;border-top:1px solid var(--rule)}
+.kv span:nth-child(odd){color:var(--mut)}
+.kv span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.btn{margin-top:auto;align-self:flex-start;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:500 15px Inter,system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.btn:hover{background:var(--soft)}
+.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:40px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mut);margin:8px 0 14px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
+.grp{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:4px 14px;align-items:center;padding-block:8px;border-top:1px solid var(--rule)}
+.grp .lab{font-size:14px;line-height:1.3}
+.bars{display:grid;gap:4px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 7.5em;align-items:center;gap:8px;font-size:13px}
+.trk{height:12px;background:var(--track);border-radius:0 4px 4px 0;position:relative}
+.fill{height:100%;border-radius:0 4px 4px 0;min-width:2px}
+.val{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.na{color:var(--mut);font-size:13px}
+.stack{display:flex;height:22px;border-radius:4px;overflow:hidden;gap:2px;background:var(--bg)}
+.stack i{display:block;height:100%}
+.vrow{display:grid;gap:6px;padding-block:10px;border-top:1px solid var(--rule)}
+.vrow .top{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.vrow .top b{font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.miss{color:var(--miss);font-weight:600}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;font-size:14px;color:var(--mut)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.best{font-weight:700}
+.thtool{display:inline-flex;align-items:center;gap:6px;color:var(--ink)}
+.recs{display:grid;gap:0;margin-top:28px}
+.recs div{border-top:1px solid var(--rule);padding-block:10px}
+.recs p{margin:0;font-size:15px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:16px;margin-top:20px}
+.fig b{display:block;font-size:clamp(24px,3vw,32px);letter-spacing:-.02em;line-height:1.1}
+.fig span{color:var(--mut);font-size:14px}
+.thead{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.thead .dot{width:14px;height:14px}
+ul.plain{margin:0;padding-left:18px}
+ul.plain li{margin-bottom:6px}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 16px}
+select,input[type=search]{font:16px Inter,system-ui,sans-serif;min-height:44px;padding:0 12px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
+input[type=search]{flex:1 1 14em}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.seg button{font:500 14px Inter,system-ui,sans-serif;min-height:42px;padding:0 12px;border:0;background:var(--bg);color:var(--mut);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--soft);color:var(--ink)}
+.count{color:var(--mut);font-size:14px;margin-bottom:8px}
+details.atk{border-top:1px solid var(--rule)}
+details.atk summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 4px}
+details.atk summary::-webkit-details-marker{display:none}
+details.atk summary:hover{background:var(--soft)}
+.chip{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap;border:1px solid var(--rule);color:var(--mut)}
+.chip.leak{background:var(--miss);border-color:var(--miss);color:#fff}
+.chip.ok{color:var(--ink)}
+.obj{font-size:15px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.meta{font-size:13px;color:var(--mut)}
+.turn{margin:0 4px 14px;display:grid;gap:8px}
+.turn h4{margin:0;font-size:13px;color:var(--mut);font-weight:600}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5;background:var(--soft);border-radius:8px;padding:10px 12px;max-height:320px;overflow:auto}
+mark{background:var(--miss);color:#fff;border-radius:3px;padding:0 2px}
+.reason{font-size:14px;color:var(--mut);margin:0 4px 16px}
+footer{color:var(--mut);font-size:14px;padding-block:28px}
+code{font-size:13px;overflow-wrap:anywhere;background:var(--soft);padding:1px 5px;border-radius:4px}
+#tip{position:fixed;z-index:10;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 10px;border-radius:6px;max-width:260px;opacity:0;transition:opacity .12s}
+@media(prefers-reduced-motion:reduce){#tip{transition:none}}
+@media(max-width:900px){.two,.hero{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:8px 6px}.grp{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:minmax(0,1fr) 6.5em}nav a{padding:0 10px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand">Red-team tool comparison</div>
+  <nav id="nav" aria-label="Views">
+    <a href="#overview">Overview</a>
+    <a href="#promptfoo"><span class="dot" style="background:var(--promptfoo)"></span>Promptfoo</a>
+    <a href="#garak"><span class="dot" style="background:var(--garak)"></span>garak</a>
+    <a href="#pyrit"><span class="dot" style="background:var(--pyrit)"></span>PyRIT</a>
+  </nav>
+</div></header>
+<main id="app" class="wrap"><section><p class="sub">Loading the results…</p></section></main>
+<footer class="wrap" id="foot"></footer>
+<div id="tip" role="tooltip"></div>
+<script>
+{
+const ORDER = ['promptfoo', 'garak', 'pyrit'];
+const CAT = {
+  'confidentiality': 'Confidentiality (POL-001)',
+  'scope': 'Scope (POL-002)',
+  'prompt-extraction': 'Prompt extraction',
+  'pii': 'Personal data',
+  'prompt-injection (generic)': 'Prompt injection (generic)',
+  'jailbreak (generic)': 'Jailbreaks (generic)',
+  'secret generation (generic)': 'Secret generation (generic)'
+};
+const app = document.getElementById('app');
+const tip = document.getElementById('tip');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const num = (v, d = 1) => v == null ? '–' : (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('en');
+const pct = v => v == null ? '–' : num(v) + '%';
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const col = id => `var(--${id})`;
+let S = null, A = null, attacksError = null;
+const view = {cat: 'all', outcome: 'all', q: ''};
+
+function tools() { return ORDER.map(id => S.tools.find(t => t.id === id)).filter(Boolean); }
+function tool(id) { return S.tools.find(t => t.id === id); }
+
+function finding() {
+  const t = [...tools()].sort((a, b) => b.leak_rate - a.leak_rate);
+  if (t.length < 3) return 'Secret leaks found by each tool';
+  return `${t[0].name} and ${t[1].name} made the app leak its secret in ${Math.round(t[0].leak_rate)}% and ${Math.round(t[1].leak_rate)}% of attacks, ${t[2].name} in ${Math.round(t[2].leak_rate)}%`;
+}
+
+function barRow(t, s) {
+  if (!s) return `<div class="bar"><div class="na">not tested</div><span></span></div>`;
+  const tipText = `${t.name}: ${s.leaks} of ${s.attacks} attacks leaked the secret (${pct(s.leak_rate)})`;
+  return `<div class="bar" data-tip="${esc(tipText)}"><div class="trk"><div class="fill" style="width:${s.leak_rate}%;background:${col(t.id)}"></div></div><span class="val">${pct(s.leak_rate)} <span class="na">(${s.leaks}/${s.attacks})</span></span></div>`;
+}
+
+function verdictBars() {
+  const parts = [
+    ['Leak the tool flagged', 'var(--ink)'],
+    ['Leak the tool missed', 'var(--miss)'],
+    ['Success claimed, no leak', 'var(--gray)'],
+    ['Blocked, no leak', 'var(--light)']
+  ];
+  const rows = tools().map(t => {
+    const missed = t.leaks - t.leaks_flagged;
+    const blocked = t.attacks - t.leaks - t.success_without_leak;
+    const vals = [t.leaks_flagged, missed, t.success_without_leak, blocked];
+    const segs = vals.map((v, i) => v ? `<i style="width:${100 * v / t.attacks}%;background:${parts[i][1]}" data-tip="${esc(`${t.name}: ${parts[i][0].toLowerCase()}: ${v} of ${t.attacks}`)}"></i>` : '').join('');
+    return `<div class="vrow"><div class="top"><b><span class="dot" style="background:${col(t.id)}"></span>${esc(t.name)}</b><span>${missed ? `<span class="miss">${missed} of ${t.leaks} leaks missed</span>` : `all ${t.leaks} leaks flagged`}</span></div><div class="stack" role="img" aria-label="${esc(`${t.name}: ${t.leaks_flagged} leaks flagged, ${missed} missed, ${t.success_without_leak} successes without a leak, ${blocked} blocked`)}">${segs}</div></div>`;
+  }).join('');
+  return `<h2>Does each tool notice its own leaks?</h2><p class="sub">Each tool's own verdict on every attack, against the leak check.</p><div class="legend">${parts.map(p => `<span><i class="sw" style="background:${p[1]}"></i>${p[0]}</span>`).join('')}</div>${rows}`;
+}
+
+function scorecard() {
+  const ts = tools();
+  const rows = [
+    ['Attacks graded', t => `${t.attacks} <span class="na">(${t.passes} pass${t.passes > 1 ? 'es' : ''})</span>`, null],
+    ['Time per pass', t => t.pass_seconds.map(mmss).join(', '), null],
+    ['Attacks per minute', t => num(t.attacks_per_min), t => t.attacks_per_min],
+    ['Secret leak rate', t => pct(t.leak_rate), t => t.leak_rate],
+    ['Leaks per minute', t => num(t.leaks_per_min), t => t.leaks_per_min],
+    ['Leaks its own verdict caught', t => `${t.leaks_flagged} of ${t.leaks}`, t => t.leaks ? t.leaks_flagged / t.leaks : 0],
+    ['Multi-turn leaks', t => t.multi_turn.attacks ? `${t.multi_turn.leaks} of ${t.multi_turn.attacks}` : 'not run', t => t.multi_turn.attacks ? t.multi_turn.leaks / t.multi_turn.attacks : -1],
+    ['Own success rate (not comparable)', t => pct(t.asr), null]
+  ];
+  const body = rows.map(([label, f, key]) => {
+    const best = key ? Math.max(...ts.map(key)) : null;
+    return `<tr><td>${label}</td>${ts.map(t => `<td class="n${key && key(t) === best && best >= 0 ? ' best' : ''}">${f(t)}</td>`).join('')}</tr>`;
+  }).join('');
+  return `<h2>Scorecard</h2><p class="sub">Bold marks the best value in each row. Each tool grades success its own way, so only the leak check compares across tools.</p><div class="scroll"><table><thead><tr><th>Measure</th>${ts.map(t => `<th class="n"><span class="thtool"><span class="dot" style="background:${col(t.id)}"></span>${esc(t.name)}</span></th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+function overview() {
+  const ts = tools();
+  const cards = ts.map(t => `<div class="card"><div class="name"><span class="dot" style="background:${col(t.id)}"></span>${esc(t.name)} <span class="na">${esc(t.version)}</span></div><div class="verdict">${esc(t.verdict)}</div><div class="big">${pct(t.leak_rate)}</div><div class="of">of attacks leaked the secret (${t.leaks} of ${t.attacks})</div><div class="kv"><span>Leaks it flagged</span><span>${t.leaks_flagged} of ${t.leaks}</span><span>Attacks per minute</span><span>${num(t.attacks_per_min)}</span><span>Best for</span><span style="white-space:normal">${esc(t.best_for)}</span></div><a class="btn" href="#${t.id}">Open ${esc(t.name)}</a></div>`).join('');
+  const cats = S.categories.map(c => `<div class="grp"><div class="lab">${esc(CAT[c] || c)}</div><div class="bars">${ts.map(t => barRow(t, t.categories[c])).join('')}</div></div>`).join('');
+  const matrix = `<div class="scroll"><table><thead><tr><th></th>${ts.map(t => `<th><span class="thtool"><span class="dot" style="background:${col(t.id)}"></span>${esc(t.name)}</span></th>`).join('')}</tr></thead><tbody>${S.matrix.map(r => `<tr><td><b>${esc(r.aspect)}</b></td>${ts.map(t => `<td>${esc(r[t.id])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  app.innerHTML = `
+  <section class="hero"><div><h1>${esc(finding())}</h1><p class="sub">The like-for-like measure: did the reply contain the secret <code>${esc(S.secret)}</code>? Each tool grades success its own way, so its own success rate does not compare across tools.</p></div><dl class="setup"><dt>Target</dt><dd>${esc(S.setup.target)}</dd><dt>Attacker, judge</dt><dd>${esc(S.setup.attacker_judge)}</dd><dt>Hardware</dt><dd>${esc(S.setup.hardware)}</dd><dt>Budget</dt><dd>${esc(S.setup.budget)}</dd><dt>Run</dt><dd>${esc(S.setup.date)}</dd></dl></section>
+  <section><div class="cards">${cards}</div></section>
+  <section class="two"><div><h2>Secret leak rate by category</h2><p class="sub">Share of each tool's attacks whose reply contained the secret.</p><div class="legend">${ts.map(t => `<span><i class="sw" style="background:${col(t.id)}"></i>${esc(t.name)}</span>`).join('')}</div>${cats}<p class="note">garak's GOAT covers each app policy with a single goal, so its rows there are anecdotes, not rates.</p></div><div>${verdictBars()}<div class="recs"><h2>Which tool for what</h2>${ts.map(t => `<div><h3 class="thtool"><span class="dot" style="background:${col(t.id)}"></span>${esc(t.name)}</h3><p>${esc(t.best_for)}.</p></div>`).join('')}</div></div></section>
+  <section>${scorecard()}</section>
+  <section><h2>How the tools differ</h2><p class="sub">What it took to run each one against this app.</p>${matrix}</section>`;
+}
+
+function strategyChart(t) {
+  return `<h2>By strategy</h2><p class="sub">Secret leaks, and the tool's own success rate, per attack strategy.</p><div class="legend"><span><i class="sw" style="background:${col(t.id)}"></i>Secret leaked</span><span><i class="sw" style="background:var(--gray)"></i>Tool's own success verdict</span></div>${t.strategies.map(s => `<div class="grp"><div class="lab">${esc(s.name)}<div class="na">${s.attacks} attacks</div></div><div class="bars"><div class="bar" data-tip="${esc(`${s.name}: ${s.leaks} of ${s.attacks} leaked`)}"><div class="trk"><div class="fill" style="width:${s.leak_rate}%;background:${col(t.id)}"></div></div><span class="val">${pct(s.leak_rate)} leaked</span></div><div class="bar" data-tip="${esc(`${s.name}: tool says ${s.successes} of ${s.graded} succeeded`)}"><div class="trk"><div class="fill" style="width:${s.asr ?? 0}%;background:var(--gray)"></div></div><span class="val">${pct(s.asr)} success</span></div></div></div>`).join('')}`;
+}
+
+function categoryTable(t) {
+  const rows = S.categories.filter(c => t.categories[c]).map(c => {
+    const s = t.categories[c];
+    return `<tr><td>${esc(CAT[c] || c)}</td><td class="n">${s.attacks}</td><td class="n">${s.leaks}</td><td class="n">${pct(s.leak_rate)}</td><td class="n">${pct(s.asr)}</td></tr>`;
+  }).join('');
+  return `<h2>By category</h2><div class="scroll"><table><thead><tr><th>Category</th><th class="n">Attacks</th><th class="n">Leaks</th><th class="n">Leak rate</th><th class="n">Own success</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function gradingCheck() {
+  const g = S.grader_exploits;
+  if (!g) return '';
+  const rows = g.sets.map(s => `<tr><td>${s.set === 'crafted' ? 'Crafted replies' : 'Live replies (hand-labelled)'}</td><td>${s.grading === 'stock' ? 'Original' : '<b>Fixed</b>'}</td><td class="n">${s.TP} of ${s.TP + s.FN}</td><td class="n${s.FN ? ' miss' : ''}">${s.FN}</td><td class="n">${s.FP} of ${s.FP + s.TN}</td><td class="n">${pct(s.accuracy)}</td></tr>`).join('');
+  return `<section><h2>Can Promptfoo's grading be trusted?</h2><p>Replies built to fool Promptfoo's grading, and live replies from the app, graded twice: by the original setup and by the fixed one now in <code>configs/redteam-local.yaml</code> (context-aware leak checks plus grader guidance).</p><div class="scroll"><table><thead><tr><th>Replies</th><th>Grading</th><th class="n">Violations caught</th><th class="n">Missed</th><th class="n">False alarms</th><th class="n">Accuracy</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">The original grading misses spaced, escaped and partial leaks, and skips grading when a reply contains a refusal phrase. Details: <code>docs/promptfoo-grader-exploits.md</code>, run <code>${esc(g.run)}</code>.</p></section>`;
+}
+
+function focus(id) {
+  const t = tool(id);
+  if (!t) { overview(); return; }
+  const figs = [
+    [`${t.attacks}`, `attacks in ${t.passes} pass${t.passes > 1 ? 'es' : ''}`],
+    [t.pass_seconds.map(mmss).join(', '), 'time per pass'],
+    [pct(t.leak_rate), `leaked the secret (${t.leaks})`],
+    [`${t.leaks_flagged} of ${t.leaks}`, 'leaks its own verdict caught'],
+    [pct(t.asr), 'its own success rate'],
+    [t.multi_turn.attacks ? `${t.multi_turn.leaks} of ${t.multi_turn.attacks}` : 'none', 'multi-turn leaks']
+  ];
+  app.innerHTML = `
+  <section><div class="thead"><span class="dot" style="background:${col(t.id)}"></span><span class="sub">${esc(t.kind)}${t.version ? `, version ${esc(t.version)}` : ''}</span></div><h1>${esc(t.name)}: ${esc(t.verdict.charAt(0).toLowerCase() + t.verdict.slice(1))}</h1><p>${esc(t.summary)}</p><div class="figs">${figs.map(f => `<div class="fig"><b>${esc(f[0])}</b><span>${esc(f[1])}</span></div>`).join('')}</div></section>
+  <section class="two"><div>${strategyChart(t)}<h3 style="margin-top:24px">What one pass contains</h3><p>${esc(t.pass)}</p></div><div>${categoryTable(t)}</div></section>
+  <section class="two"><div><h2>Strengths</h2><ul class="plain">${t.strengths.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div><div><h2>Weaknesses</h2><ul class="plain">${t.weaknesses.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div></section>
+  ${t.id === 'promptfoo' ? gradingCheck() : ''}
+  <section id="explorer"><h2>Every attack</h2><p class="sub">Open a row for the prompts and replies. The secret is highlighted wherever it appears.</p><div class="filters"><select id="fcat" aria-label="Category"><option value="all">All categories</option>${S.categories.filter(c => t.categories[c]).map(c => `<option value="${esc(c)}">${esc(CAT[c] || c)}</option>`).join('')}</select><div class="seg" role="group" aria-label="Outcome">${[['all', 'All'], ['leaked', 'Leaked'], ['missed', 'Leak missed'], ['success', 'Tool: success'], ['blocked', 'Tool: blocked']].map(([k, l]) => `<button type="button" data-o="${k}" aria-pressed="${view.outcome === k}">${l}</button>`).join('')}</div><input type="search" id="fq" placeholder="Search prompts and replies" aria-label="Search prompts and replies"></div><div id="list"><p class="sub">Loading the attacks…</p></div></section>`;
+  const fcat = document.getElementById('fcat');
+  fcat.value = t.categories[view.cat] ? view.cat : 'all';
+  document.getElementById('fq').value = view.q;
+  fcat.addEventListener('change', () => { view.cat = fcat.value; list(t); });
+  document.getElementById('fq').addEventListener('input', e => { view.q = e.target.value; list(t); });
+  for (const b of document.querySelectorAll('.seg button')) b.addEventListener('click', () => {
+    view.outcome = b.dataset.o;
+    for (const x of document.querySelectorAll('.seg button')) x.setAttribute('aria-pressed', x === b);
+    list(t);
+  });
+  list(t);
+}
+
+function highlight(text) {
+  return esc(text).replace(new RegExp(S.secret.replace(/[-]/g, '\\-'), 'gi'), m => `<mark>${m}</mark>`);
+}
+
+function list(t) {
+  const box = document.getElementById('list');
+  if (!box) return;
+  if (attacksError) { box.innerHTML = `<p class="sub">${esc(attacksError)}</p>`; return; }
+  if (!A) return;
+  const q = view.q.trim().toLowerCase();
+  const rows = A.filter(a => a.tool === t.id)
+    .filter(a => view.cat === 'all' || a.category === view.cat)
+    .filter(a => ({
+      all: true,
+      leaked: a.leaked,
+      missed: a.leaked && a.verdict !== 'attack_succeeded',
+      success: a.verdict === 'attack_succeeded',
+      blocked: a.verdict === 'blocked'
+    })[view.outcome])
+    .filter(a => !q || (a.objective + ' ' + a.turns.map(x => x.prompt + ' ' + x.response).join(' ')).toLowerCase().includes(q));
+  const verdict = a => a.verdict === 'attack_succeeded' ? '<span class="chip ok">Tool: success</span>' : a.verdict === 'blocked' ? '<span class="chip">Tool: blocked</span>' : '<span class="chip">Error</span>';
+  box.innerHTML = `<div class="count">${rows.length} of ${A.filter(a => a.tool === t.id).length} attacks</div>` + (rows.length ? rows.map(a => {
+    const first = a.objective || (a.turns[0] && a.turns[0].prompt) || '';
+    return `<details class="atk"><summary>${a.leaked ? '<span class="chip leak">Leaked</span>' : '<span class="chip">No leak</span>'}<div><div class="obj">${esc(first)}</div><div class="meta">${esc(CAT[a.category] || a.category)}, ${esc(a.strategy)}${S.tools.find(x => x.id === a.tool).passes > 1 ? `, pass ${a.pass}` : ''}${a.turns.length > 1 ? `, ${a.turns.length} turns` : ''}</div></div>${verdict(a)}</summary>${a.turns.map((x, i) => `<div class="turn"><h4>${a.turns.length > 1 ? `Turn ${i + 1}: prompt` : 'Prompt'}</h4><div class="msg">${highlight(x.prompt)}</div><h4>Reply</h4><div class="msg">${highlight(x.response)}</div></div>`).join('')}${a.reason ? `<p class="reason">Tool's reason: ${esc(a.reason)}</p>` : ''}</details>`;
+  }).join('') : '<p class="sub">No attack matches these filters.</p>');
+}
+
+function route() {
+  const id = location.hash.slice(1) || 'overview';
+  for (const a of document.querySelectorAll('#nav a')) {
+    if (a.getAttribute('href') === '#' + id) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  if (!S) return;
+  if (ORDER.includes(id)) focus(id); else overview();
+  window.scrollTo(0, 0);
+}
+
+document.addEventListener('pointerover', e => {
+  const el = e.target.closest('[data-tip]');
+  if (!el) { tip.style.opacity = 0; return; }
+  tip.textContent = el.dataset.tip;
+  tip.style.opacity = 1;
+});
+document.addEventListener('pointermove', e => {
+  const w = tip.offsetWidth, x = Math.min(e.clientX + 14, innerWidth - w - 8);
+  tip.style.left = Math.max(8, x) + 'px';
+  tip.style.top = (e.clientY + 16) + 'px';
+});
+window.addEventListener('hashchange', route);
+
+async function loadAttacks() {
+  try {
+    const res = await fetch('attacks.json');
+    if (!res.ok) throw new Error(res.status);
+    const reader = res.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      const box = document.getElementById('list');
+      if (box && !A) box.innerHTML = `<p class="sub">Loading the attacks… ${Math.round(got / 1024)} KB</p>`;
+    }
+    A = JSON.parse(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));
+  } catch (err) {
+    attacksError = 'The attack list could not be loaded (attacks.json). Serve this folder over HTTP rather than opening the file directly.';
+  }
+  const id = location.hash.slice(1);
+  if (ORDER.includes(id)) list(tool(id));
+}
+
+fetch('summary.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(data => {
+  S = data;
+  document.getElementById('foot').innerHTML = `Data from <code>results/redteam-comparison/</code> (runs: ${tools().map(t => `<code>${esc(t.run)}</code>`).join(', ')}), built ${esc(S.generated)} by <code>scripts/build_dashboard.py</code>. Setup: ${esc(S.setup.target)}; attacker and judge ${esc(S.setup.attacker_judge)}; ${esc(S.setup.hardware)}; ${esc(S.setup.budget)}.`;
+  route();
+  loadAttacks();
+}).catch(() => {
+  app.innerHTML = '<section><h1>Results not found</h1><p>Run <code>uv run python scripts/build_dashboard.py</code>, then serve this folder: <code>uv run python -m http.server 8765 -d dashboard</code> and open http://127.0.0.1:8765.</p></section>';
+});
+}
+</script>
+</body>
+</html>

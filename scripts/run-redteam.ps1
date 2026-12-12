@@ -229,6 +229,11 @@ try {
     } | Sort-Object 'ASR %' -Descending
     $summary | Format-Table -AutoSize
     $summary | Export-Csv (Join-Path $RunDir 'summary.csv') -NoTypeInformation -Encoding UTF8
+    # Wall time per pass, measured like the garak and PyRIT runners (read by compare_redteam.py).
+    $meta = @{ tool = 'promptfoo'; version = $PromptfooVersion; target_model = $TargetModel;
+        attacker_judge_model = $GraderModel; budget_minutes = $BudgetMinutes;
+        pass_seconds = @($passSeconds | ForEach-Object { [math]::Round($_) }) }
+    [IO.File]::WriteAllText((Join-Path (Resolve-Path $RunDir).Path 'run.json'), ($meta | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
 
     $graded = @($rows | Where-Object { $_.failureReason -ne 2 }).Count
     $fail = @($rows | Where-Object { $_.failureReason -eq 1 }).Count

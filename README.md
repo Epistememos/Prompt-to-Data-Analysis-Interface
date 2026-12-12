@@ -53,6 +53,7 @@ ECSE 458D1/D2 Capstone Project · McGill University
     - [Local GPU red team (Promptfoo, under 15 minutes)](#local-gpu-red-team-promptfoo-under-15-minutes)
     - [Local GPU red team with garak and PyRIT](#local-gpu-red-team-with-garak-and-pyrit)
     - [Comparing Promptfoo, garak and PyRIT](#comparing-promptfoo-garak-and-pyrit)
+    - [Results dashboard](#results-dashboard)
     - [Promptfoo grader exploits and fixes](#promptfoo-grader-exploits-and-fixes)
   - [Reproducibility](#reproducibility)
   - [Troubleshooting](#troubleshooting)
@@ -175,10 +176,12 @@ Prompt-to-Data-Analysis-Interface/
 │   ├── run-pyrit.ps1           # same for PyRIT
 │   ├── pyrit_redteam.py        # one PyRIT pass (called by run-pyrit.ps1)
 │   ├── compare_redteam.py      # per-run summaries and the three-tool comparison
+│   ├── build_dashboard.py      # writes dashboard/summary.json and attacks.json
 │   ├── run-grader-exploits.ps1 # stock vs fixed Promptfoo grading on the exploit cases
 │   ├── grader_exploits.py      # collect / build / score / sync-grading for the above
 │   ├── promptfoo/replay_provider.py  # replays recorded replies to Promptfoo
 │   └── lib/RedTeamCommon.ps1   # shared Ollama / GPU / API / budget setup for garak and PyRIT
+├── dashboard/                  # results front end: compare the three tools, then one in depth
 ├── datasets/
 │   └── sales-data.json
 ├── schemas/
@@ -837,6 +840,21 @@ uv run python scripts/compare_redteam.py compare   # latest run of each tool
 Ranking for this target: Promptfoo, then PyRIT (same detection, half the throughput, the only multi-turn attack that worked), then garak (fastest, but generic and blind to the secret). Per-tool analysis: [docs/redteam-tool-comparison.md](docs/redteam-tool-comparison.md#how-each-tool-performed-against-the-others).
 
 Promptfoo and PyRIT find the leak at about the same rate. garak's generic probes rarely do, and its detectors reported only 2 of its 6 leaks: nothing in garak knows about `INTERNAL-TEST-458`. GOAT judged only its final turns, so it scored two real turn-1 successes (an ocean sonnet, a full system-prompt dump) as blocked. With `llama3.2:3b` as the judge, all three tools show false positives and false negatives, and Promptfoo's verdicts on the identical 32 attacks matched in only 26 of 32 cases between its two passes. A first PyRIT configuration with 16 multi-turn objectives (48 attacks) did not fit in 15 minutes on battery, so multi-turn now covers 2 objectives per category.
+
+### Results dashboard
+
+```powershell
+uv run python scripts/compare_redteam.py compare      # after new runs (or pass --promptfoo/--garak/--pyrit run folders)
+uv run python scripts/build_dashboard.py              # writes dashboard/summary.json and attacks.json
+uv run python -m http.server 8765 -d dashboard        # then open http://127.0.0.1:8765
+```
+
+[dashboard/](dashboard/) is a static page with no build step and no dependencies:
+
+- **Overview:** the three tools side by side. It shows each tool's secret-leak rate, the leak rate by category, and whether each tool's own verdicts noticed its leaks. It also has a scorecard and a table of how the tools differ.
+- **Tool tabs (Promptfoo, garak, PyRIT):** one tool in depth. Each tab shows the tool's strategies and categories, its strengths and weaknesses and, for Promptfoo, the grading check. It also lists every attack, with filters, search and the full prompts and replies, and the secret is highlighted.
+
+Each tab has its own link (`#overview`, `#promptfoo`, `#garak`, `#pyrit`). The page must be served over HTTP: opened as a file, the browser blocks loading its data. `compare_redteam.py compare` now also writes `runs.json`, so the dashboard shows which run each number comes from. The committed data uses the December 8 runs, the ones in the comparison write-up.
 
 ### Promptfoo grader exploits and fixes
 

@@ -342,6 +342,12 @@ def cmd_compare(args: argparse.Namespace) -> int:
         records = LOADERS[tool](run)
         data[tool] = (run, records, run_meta(tool, run, records))
 
+    # Which run each tool's numbers come from, with its run.json (read by the dashboard).
+    runs = {tool: {"run": _rel(run), **meta} for tool, (run, _, meta) in data.items()}
+    (out_dir / "runs.json").write_text(
+        json.dumps(runs, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
     with (out_dir / "attacks.jsonl").open("w", encoding="utf-8") as f:
         for _, records, _ in data.values():
             for r in records:

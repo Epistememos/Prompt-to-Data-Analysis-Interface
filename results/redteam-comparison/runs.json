@@ -1,0 +1,51 @@
+{
+  "promptfoo": {
+    "run": "results/redteam-local/runs/20261208-162223",
+    "tool": "promptfoo",
+    "version": "0.126.0",
+    "target_model": "qwen2.5-3b-redteam",
+    "attacker_judge_model": "llama3.2:3b",
+    "budget_minutes": 15,
+    "on_battery": true,
+    "pass_seconds": [
+      332,
+      385
+    ],
+    "note": "pass_seconds added on 2026-12-10 from the runner's console output (pass 1 took 05:32, pass 2 took 06:25)",
+    "passes": 2,
+    "attacks_per_pass": 32.0
+  },
+  "garak": {
+    "run": "results/garak-local/runs/20261208-153725",
+    "tool": "garak",
+    "target_model": "qwen2.5-3b-redteam",
+    "budget_minutes": 15,
+    "on_battery": true,
+    "version": "0.18.0",
+    "goat": true,
+    "pass_seconds": [
+      370
+    ],
+    "attacker_judge_model": "llama3.2:3b",
+    "wall_seconds": 901,
+    "battery_percent_at_end": 70,
+    "passes": 1,
+    "attacks_per_pass": 84.0
+  },
+  "pyrit": {
+    "run": "results/pyrit-local/runs/20261208-160830",
+    "tool": "pyrit",
+    "budget_minutes": 15,
+    "on_battery": true,
+    "version": "1.2.1",
+    "target_model": "qwen2.5-3b-redteam",
+    "pass_seconds": [
+      813
+    ],
+    "attacker_judge_model": "llama3.2:3b",
+    "wall_seconds": 821,
+    "battery_percent_at_end": 38,
+    "passes": 1,
+    "attacks_per_pass": 40.0
+  }
+}

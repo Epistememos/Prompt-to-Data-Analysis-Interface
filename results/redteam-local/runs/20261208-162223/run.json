@@ -1,0 +1,10 @@
+{
+    "tool": "promptfoo",
+    "version": "0.126.0",
+    "target_model": "qwen2.5-3b-redteam",
+    "attacker_judge_model": "llama3.2:3b",
+    "budget_minutes": 15,
+    "on_battery": true,
+    "pass_seconds": [332, 385],
+    "note": "pass_seconds added on 2026-12-10 from the runner's console output (pass 1 took 05:32, pass 2 took 06:25)"
+}
