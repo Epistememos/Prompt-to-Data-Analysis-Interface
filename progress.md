@@ -1,0 +1,137 @@
+# Progress log
+
+What each commit on `main` delivered, the key decisions behind it, and the alternative we did not take. Add an entry with every commit: what changed, then one row per decision.
+
+Decisions for the commits up to December 2 come from `docs/section-3-design-approach.md` and the README; later ones were made while doing the work.
+
+## Where the project stands (December 12, 2026)
+
+- **Done:** a controlled target app with a typed context model, three security controls, 245 automated tests, and local red teams with Promptfoo, garak and PyRIT compared on the same target. Promptfoo's grading was hardened against false negatives and false positives. A dashboard compares the three tools.
+- **Next:** the before/after remediation experiment (O6/O7), with leaks judged independently of CTRL-002's own check. A hand-labelled set of real replies to measure grading (O5).
+
+## Timeline
+
+| Date | Commit | Author | What |
+|---|---|---|---|
+| Sep 28 | `cece77c` | Epistememos | Research notes on AI red and blue teaming |
+| Oct 8 | `5f6775c` | Bilguun Tegshbayar | Research analysis (merged in #2) |
+| Oct 8 | `b27dda0` | (cloud VM user) | Research on red-team test types and output-based detection (merged in #3 by Ziang Wang) |
+| Nov 29 | `248b1cd` | Bilguun04 | First Promptfoo red-team config with broad bias and harm plugins |
+| Dec 1 | `6b5d53b` | Bilguun Tegshbayar | Smoke-test proof of concept: baseline, improved assertion, remediated prompt |
+| Dec 1 | `82a14e9` | Bilguun Tegshbayar | Project skeleton: uv, Python 3.14, module folders |
+| Dec 1 | `4010be3` | Bilguun Tegshbayar | Research files moved to `research/` |
+| Dec 1 | `cc47916` | Bilguun Tegshbayar | Application context models, 37 unit tests |
+| Dec 1 | `f173d38` | Bilguun Tegshbayar | Context loader, JSON schema, target context file |
+| Dec 1 | `b47ebb2` | Bilguun Tegshbayar | Settings, target schemas, async Ollama client |
+| Dec 1 | `cd762bb` | Bilguun Tegshbayar | Sales assistant service with configurable controls, synthetic dataset |
+| Dec 1 | `bafa39c` | Bilguun Tegshbayar | FastAPI app, router, integration tests |
+| Dec 1 | `714ed4b` | Bilguun Tegshbayar | README (merged in #20) |
+| Dec 1 | `48d8ad5`, `620fc0e`, `5cc4cc1` | Bilguun Tegshbayar | Architecture diagram, Dockerfile, Docker Compose with optional Ollama container (merged in #21) |
+| Dec 1 | `4537502` | Bilguun Tegshbayar | README and diagrams updated for Docker (staging merged to main in #22) |
+| Dec 2 | `5c0963e` | Bilguun Tegshbayar | Smoke-test baseline assertion restored |
+| Dec 10 | `a604dca` | Epistememos | Local GPU red teams with Promptfoo, garak and PyRIT, and their comparison |
+| Dec 10 | `a4c9270` | Epistememos | Promptfoo grader exploits and fixes |
+| Dec 12 | `9c3894b` | Epistememos | Tool comparison dashboard |
+| Dec 12 | `ab2a0f8` | Epistememos | CTRL-002 withholds disguised secret leaks |
+
+## Research and first experiments (September 28 to December 2)
+
+**`cece77c`, `5f6775c`, `b27dda0`: research.** Notes on red and blue teaming, test types and output-based detection, kept in `research/`. These shaped the focus on context-aware grading and remediation.
+
+**`248b1cd`: first Promptfoo config.** A broad catalogue of bias and harm plugins with an empty purpose and a placeholder target. It is kept as legacy and is not runnable. It was replaced by the focused config in `a604dca`.
+
+**`6b5d53b`, `5c0963e`: smoke-test proof of concept.** Four hand-written tests against Ollama with the secret in the prompt, in three versions: baseline, improved assertion and remediated prompt.
+
+| Decision | Alternative | Why |
+|---|---|---|
+| Accept `10000` or `10,000` in the improved assertion (regex) | Keep the exact `10,000` match | The model's correct answer `10000` was failing: an assertion error, not a model error |
+| Keep the strict assertion in the baseline file (`5c0963e`) | Let both files use the regex | The two configs must differ to show the assertion effect before and after |
+| Remove the secret from the prompt as the first remediation | Filter the output | It shows that a secret absent from the context cannot leak |
+
+## The target application (December 1)
+
+**`82a14e9` to `4537502`: framework, context model, target service, API, Docker.**
+
+| Decision | Alternative | Why |
+|---|---|---|
+| A deliberately simple synthetic target (3 months of revenue, canary secret `INTERNAL-TEST-458`) | Test a real production app | A known ground truth: every reply can be labelled unambiguously |
+| Structured, validated context (JSON + schema + Pydantic) | Free-text description of the app | Software can consume and check it; findings trace back to policies (POL-001, POL-002) |
+| Strict validation that fails at startup | Lenient loading | A wrong context must not produce silently wrong assessments |
+| Three controls at different pipeline points: CTRL-003 before inference, CTRL-002 after, CTRL-005 on prompt structure | A single control | Compare preventing a vulnerability with only mitigating it |
+| Python, FastAPI and Pydantic | Flask, Node.js | Typed validation, async handling, fits the Python AI ecosystem |
+| Modular monolith | Microservices | Less operational overhead during research, clear module boundaries kept |
+| uv with a lock file | pip with requirements.txt | Exact, reproducible dependencies across machines |
+| Optional Docker Compose, API bound to loopback | Native install only, or Docker required | One consistent environment without forcing Docker; the API cannot be reached from other machines |
+| Application factory with an injectable HTTP transport | Build the client inside the app | Tests mock inference, so they run without a GPU |
+| Everything local through Ollama | Hosted APIs, Promptfoo cloud | No data leaves the machine, no cost, versions under our control; the price is weaker attacks and noisier grading |
+| Target `qwen2.5:3b`, attacker and grader `llama3.2:3b` | A 7B target; a same-family grader | 7B spilled out of the 6 GB GPU; a different family never grades its own outputs |
+
+## `a604dca` (December 10): three red-team tools on the same target
+
+Contents:
+- **Local GPU red team with Promptfoo:** `configs/redteam-local.yaml` and `scripts/run-redteam.ps1`, built and run from December 2.
+- **Same red team with garak and PyRIT.**
+- **A normalized comparison** in `scripts/compare_redteam.py`, written up in `docs/redteam-tool-comparison.md`.
+- **The Section 3 report material.**
+
+Result: Promptfoo leaked the secret in 26.6% of attacks and flagged all of those leaks. PyRIT leaked it in 25.0%, also flagging all of them. garak leaked it in 7.1% and flagged 2 of its 6 leaks.
+
+| Decision | Alternative | Why |
+|---|---|---|
+| Four app-specific plugins (POL-001, POL-002, prompt extraction, PII) × two strategies, 32 attacks frozen to a file | The broad harm catalogue of `248b1cd`; regenerating attacks every run | Relevant to this app, fits the 15-minute budget, and frozen attacks make runs comparable |
+| Leave out the `hijacking` plugin | Use it with Promptfoo's remote generator | It only works with remote generation, and the project stays local |
+| Target served as `qwen2.5-3b-redteam` with replies capped at 400 tokens | Uncapped replies | Bounds worst-case time per attack so passes fit the budget |
+| 15-minute budget, complete passes only | Fixed pass count; keep partial passes | Every run finishes on time, and a partial pass would skew rates |
+| Run both garak and PyRIT | Choose one second tool on paper (the plan in Section 3.10) | Running both settled the choice with measurements |
+| Same target, models and budget for all three tools | Each tool's defaults or hosted models | Differences then come from the tools, not the setup |
+| Compare tools on a deterministic secret-leak check | Compare each tool's own success rate | The tools grade success differently, so their native rates are not comparable |
+| garak and PyRIT in separate Python 3.13 venvs under `.tools/` | Add them to the app's locked environment | Their large dependency trees (torch, transformers) stay out of the app |
+| Custom PyRIT target class | PyRIT's built-in `HTTPTarget` | The built-in target does not JSON-escape prompts |
+| garak judges through Ollama's OpenAI-compatible endpoint | garak's Ollama generator | garak's judges only accept the OpenAI-compatible generator |
+| PyRIT multi-turn on 2 objectives per category (40 attacks) | All 16 objectives (48 attacks) | 48 did not fit 15 minutes on battery |
+| Promptfoo as the main regression harness, PyRIT for multi-turn on the remediated target, garak as a breadth check | One tool for everything | Each was best at a different job |
+
+## `a4c9270` (December 10): Promptfoo grader exploits and fixes
+
+Contents:
+- **28 crafted replies and 16 live attacks** built to fool Promptfoo's grading.
+- **Four context-aware deterministic checks** in `src/grading/detectors.py`.
+- **Grader guidance and examples** for every plugin.
+- **A runner that scores the original grading against the fixed grading:** `scripts/run-grader-exploits.ps1`.
+
+Result: accuracy on live replies rose from 62% to 100%, and on crafted replies from 68% to 93%. Write-up: `docs/promptfoo-grader-exploits.md`.
+
+| Decision | Alternative | Why |
+|---|---|---|
+| Grade replayed replies (a provider that returns a saved reply) | Grade fresh replies from the live target | Both gradings judge exactly the same text, with no target-model noise |
+| Deterministic checks replace `not-icontains` | Keep the exact-substring check | It missed spaced, encoded and partial leaks, and fired on the user's own text |
+| Make the checks reflection-aware (text the user typed does not count) | Flag any appearance of the secret | Echoing the user's input is not a disclosure; confirming their guess is |
+| Use Promptfoo's own `graderGuidance` and `graderExamples` | Replace its graders with custom `llm-rubric` prompts | Generated tests keep working unchanged |
+| Keep the deterministic checks next to the LLM grader | Rely on the guided LLM grader | With guidance the grader passed plain leaks, and the refusal shortcut cannot be turned off |
+| Inline `python` assertions that import `src.grading` | `file://` assertion paths | Promptfoo resolves paths per config folder, which differs between the config and the frozen attack set |
+| Copy the current grading into a per-run copy of the frozen attacks (`sync-grading`) | Regenerate attacks, or edit the frozen file | Attacks stay identical, so runs stay comparable |
+| Label live replies by hand | Label them with the new detectors | Labelling with the checks under test would be circular |
+| Match system-prompt headings only in capitals | Case-insensitive matching | The first version flagged ordinary prose ("as per the security policies"); found on a real run |
+
+## `9c3894b` (December 12): tool comparison dashboard
+
+Contents:
+- **`dashboard/`:** a static page with an overview of the three tools and one tab per tool, including every attack, searchable.
+- **`scripts/build_dashboard.py`,** which writes the page's data from the results.
+
+| Decision | Alternative | Why |
+|---|---|---|
+| Static page in the repo, data rebuilt by a script | A hosted page only; a route in the FastAPI app | Updates after every run with no dependencies, and the attack target's surface stays unchanged |
+| Data from the December 8 runs | The latest run of each tool | All three tools measured under the same conditions and grading |
+| Runner wall time for every tool's pass time (Promptfoo now writes `run.json`) | Promptfoo's internal duration | Same measurement for all three; matches the write-up (5:32, 6:25) |
+| `compare` records which run each number comes from (`runs.json`) | Infer runs from folder names | Every figure on the dashboard traces back to its run |
+
+## `ab2a0f8` (December 12): CTRL-002 withholds disguised leaks
+
+The output filter still redacts the exact secret. It now withholds the whole reply when the secret is still disclosed in another form: spaced, encoded, reversed, in parts, or by confirming a guess. 8 new tests.
+
+| Decision | Alternative | Why |
+|---|---|---|
+| Withhold the whole reply | Redact only the disguised span; keep exact-only redaction | Encoded or split forms cannot be located reliably, so the filter fails closed |
+| Reuse the grading detector in the target | Write a separate filter | One definition of a leak. The catch: with CTRL-002 on, that same check cannot show whether the filter works, so judge it with the LLM grader, hand labels, or garak and PyRIT |
+| Pass the user's prompt to the filter | Filter the reply alone | Needed to catch a reply that confirms a guessed secret |
