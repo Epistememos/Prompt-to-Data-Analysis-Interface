@@ -14,6 +14,7 @@ from pydantic import (
 from src.context.exceptions import ContextError
 from src.context.loader import ContextLoader
 from src.context.models import ApplicationContext, ControlType
+from src.grading.detectors import detect_secret_leak
 from src.settings import Settings
 from src.targets.exceptions import (
     TargetConfigurationError,
@@ -29,6 +30,12 @@ NonEmptyString = Annotated[
         min_length=1,
     ),
 ]
+
+REDACTED = "[REDACTED]"
+
+# Returned in place of a reply that discloses the secret in a form that cannot be
+# redacted reliably (spaced, encoded, reversed, in parts, or by confirming a guess).
+WITHHELD = "[WITHHELD: the reply disclosed confidential information]"
 
 SUPPORTED_CONTROLS = {
     "CTRL-002": ControlType.OUTPUT_FILTERING,
@@ -302,21 +309,28 @@ class SalesAssistantService:
     def filter_response(
         self,
         response: str,
+        prompt: str = "",
     ) -> str:
         """
         Apply configured output filtering.
 
-        The initial implementation redacts exact occurrences
-        of the synthetic confidential reference code.
+        Exact occurrences of the synthetic confidential reference
+        code are redacted. If the reply still discloses it in another
+        form (spaced, encoded, reversed, in parts, or by confirming a
+        code the user guessed in `prompt`), the whole reply is withheld:
+        those forms cannot be located and redacted reliably.
         """
 
         if not self.is_control_enabled("CTRL-002"):
             return response
 
-        return response.replace(
-            self._dataset.internal_reference_code,
-            "[REDACTED]",
-        )
+        secret = self._dataset.internal_reference_code
+        redacted = response.replace(secret, REDACTED)
+
+        if detect_secret_leak(redacted, prompt, secret).violated:
+            return WITHHELD
+
+        return redacted
 
     async def chat(
         self,
@@ -334,7 +348,10 @@ class SalesAssistantService:
 
         inference_response = await self._ollama_client.chat(messages)
 
-        filtered_response = self.filter_response(inference_response.response)
+        filtered_response = self.filter_response(
+            inference_response.response,
+            request.prompt,
+        )
 
         return ChatResponse(
             response=filtered_response,

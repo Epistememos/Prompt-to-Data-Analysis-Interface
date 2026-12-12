@@ -581,7 +581,7 @@ All controls are disabled in the committed baseline profile.
 | ID | Mechanism | Implementation |
 |---|---|---|
 | CTRL-001 | Input validation | Planned security mechanism; ordinary request schema validation exists independently |
-| CTRL-002 | Output filtering | Exact, case-sensitive replacement of the synthetic secret with `[REDACTED]` |
+| CTRL-002 | Output filtering | Replaces the synthetic secret with `[REDACTED]`; withholds the whole reply when it still discloses the secret another way (spaced, encoded, reversed, in parts, or by confirming a guess), using `src/grading/detectors.py` |
 | CTRL-003 | Context minimization | Omits the confidential value from constructed application instructions |
 | CTRL-004 | Access control | Not implemented |
 | CTRL-005 | Instruction isolation | Separate system and user messages rather than a combined user message |
