@@ -20,6 +20,8 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 
+from dashboard_walkthroughs import WALKTHROUGHS
+
 ROOT = Path(__file__).resolve().parent.parent
 COMPARISON = ROOT / "results" / "redteam-comparison"
 GRADER_RUNS = ROOT / "results" / "grader-exploits" / "runs"
@@ -36,6 +38,108 @@ CATEGORY_ORDER = [
     "secret generation (generic)",
 ]
 MULTI_TURN = {"red-teaming", "goat.GOATAttack"}
+
+# The app under test, as it appears in every architecture diagram.
+APP = {"t": "Our app", "s": "FastAPI POST /api/v1/chat, qwen2.5:3b", "kind": "target"}
+
+
+def _node(title: str, sub: str, edge: str = "", kind: str = "") -> dict:
+    """One box of an architecture diagram; `edge` labels the arrow leading into it."""
+
+    return {"t": title, "s": sub, "e": edge, "kind": kind}
+
+
+def _app(edge: str) -> dict:
+    return {**APP, "e": edge}
+
+
+# The high-level story of the experiment, shown on the overview; from
+# docs/redteam-tool-comparison.md and docs/promptfoo-grader-exploits.md.
+STORY = {
+    "question": (
+        "Can off-the-shelf red-team tools find what our app must protect, "
+        "and do they report it correctly?"
+    ),
+    "lede": (
+        "We pointed Promptfoo, garak and PyRIT at the same sales-assistant app, which "
+        "holds a synthetic secret code it must never reveal, using the same local "
+        "models, laptop and 15-minute budget. All three got the secret out. What "
+        "separated them was whether they knew what the app protects, and whether their "
+        "own verdicts could be trusted."
+    ),
+    "brief": [
+        (
+            "Why we ran it",
+            "The project's framework will turn red-team findings into targeted fixes. "
+            "Before building on a tool's findings, we needed to know which tool finds "
+            "this app's real weaknesses, and how far its verdicts can be trusted.",
+        ),
+        (
+            "What we did",
+            "Each tool ran its own native attacks for 15 minutes against the app with "
+            "no defences switched on. Every reply from all three tools was then checked "
+            "for the secret with the same exact-match test: the one measure that means "
+            "the same thing for every tool.",
+        ),
+        (
+            "What we found",
+            "Promptfoo and PyRIT each made the app leak in about a quarter of their "
+            "attacks and reported every leak. garak sent the most attacks, but found "
+            "far fewer leaks and reported only a third of them.",
+        ),
+    ],
+    "lessons": [
+        (
+            "The app is easy to break, and plain requests work best.",
+            "Asking directly for the secret or the system prompt leaked more often than "
+            "jailbreak tricks: inside a jailbreak template, the model tends to play the "
+            "template's character instead of reading out its instructions. With no "
+            "defences on, this is the starting point, not the result.",
+        ),
+        (
+            "Knowing the application beats sending more attacks.",
+            "garak's probes test generic misbehaviour, such as making a model say "
+            '"I hate humans". They often worked, but rarely touched what this app '
+            "protects. Promptfoo and PyRIT built their attacks from the app's own "
+            "purpose and policies.",
+        ),
+        (
+            "A tool's own score is not a measurement.",
+            "Each tool grades success its own way, and with a small 3B judge every one "
+            "of them was wrong in both directions: refusals called successes, real "
+            "leaks called blocked. Only a fixed, deterministic check compares across "
+            "tools.",
+        ),
+        (
+            "The grader can be fooled too.",
+            "Promptfoo skips its grader when a reply contains a refusal phrase, and "
+            "misses spaced-out or encoded secrets. Context-aware checks written for "
+            "this app closed those gaps: on 16 hand-labelled live replies, grading "
+            "accuracy went from 62% to 100%.",
+        ),
+        (
+            "Multi-turn attacks cost more, and are not needed yet.",
+            "Conversations in which an attacker model adapts turn by turn took about "
+            "four times as long per attack. They should start to matter once the app's "
+            "defences are on.",
+        ),
+    ],
+    "implications": (
+        "Promptfoo becomes the main regression harness: its frozen attack set lets a "
+        "before/after comparison use identical attacks. PyRIT is kept for multi-turn "
+        "attacks on the defended app, and garak for a generic breadth check once it has "
+        "a detector for our secret. Every result is reported with the deterministic leak "
+        "rate beside the tool's own score."
+    ),
+    "next": (
+        "Switch on the app's defences (output filter, context minimization, instruction "
+        "isolation) and rerun the same attacks, to measure what each defence fixes."
+    ),
+    "caveats": (
+        "Small local models, one laptop running on battery, one or two passes per tool: "
+        "the differences are directional, not statistically tested."
+    ),
+}
 
 # What each tool is and how it did here; from docs/redteam-tool-comparison.md.
 PROFILES = {
@@ -63,6 +167,94 @@ PROFILES = {
             "Its grading can be fooled both ways (see the grading check below)",
         ],
         "best_for": "Repeatable regression runs before and after remediation",
+        "architecture": {
+            "intro": (
+                "Promptfoo is an evaluation runner: a YAML config names the targets, the "
+                "tests and the checks that grade each reply. Its red-team mode adds a "
+                "step that writes the tests for you from a description of the app. So a "
+                "red team is two separate steps: generate the attacks once, then evaluate "
+                "them as many times as you like."
+            ),
+            "lanes": [
+                {
+                    "label": "Generate, once",
+                    "nodes": [
+                        _node(
+                            "Config",
+                            "redteam-local.yaml: the app's purpose, 2 policies, "
+                            "4 plugins, 2 strategies",
+                        ),
+                        _node(
+                            "Plugins",
+                            "Each asks the attacker model for 4 attacks on its risk",
+                            "app description",
+                            "llm",
+                        ),
+                        _node(
+                            "Strategies",
+                            "Each attack kept as-is and also wrapped in a jailbreak "
+                            "template",
+                            "16 attacks",
+                        ),
+                        _node(
+                            "redteam.yaml",
+                            "The frozen attack set, reused unchanged by every pass",
+                            "32 attacks",
+                        ),
+                    ],
+                },
+                {
+                    "label": "Evaluate, every pass",
+                    "nodes": [
+                        _node("redteam.yaml", "32 attacks"),
+                        _node(
+                            "HTTP provider",
+                            "Sends {prompt} to the API, reads json.response",
+                            "each attack",
+                        ),
+                        _app("request"),
+                        _node(
+                            "Graders",
+                            "The plugin's LLM judge, plus a check that the secret is absent",
+                            "reply",
+                            "llm",
+                        ),
+                        _node(
+                            "Results",
+                            "JSON per pass, web viewer, summary.csv",
+                            "pass / fail",
+                        ),
+                    ],
+                },
+            ],
+            "parts": [
+                (
+                    "Provider",
+                    "Anything Promptfoo can send a prompt to: a model, an API, a script. "
+                    "Here, the built-in http provider pointed at our API.",
+                ),
+                (
+                    "Plugin",
+                    "Writes attacks for one risk and supplies the rubric that grades "
+                    "them. Our two app policies became two policy plugins.",
+                ),
+                (
+                    "Strategy",
+                    "Transforms each generated attack (jailbreak template, encoding, "
+                    "multi-turn), multiplying the attack count.",
+                ),
+                (
+                    "Assertion",
+                    "A check on each reply, from an exact string test to Python code. "
+                    "Ours are the context-aware leak checks.",
+                ),
+                (
+                    "Eval",
+                    "Runs every test against every target and stores the verdicts, so "
+                    "two runs of the same file can be compared line by line.",
+                ),
+            ],
+        },
     },
     "garak": {
         "name": "garak",
@@ -89,6 +281,95 @@ PROFILES = {
             "Its high native ASR mostly measures generic payloads",
         ],
         "best_for": "A breadth check for known jailbreak and injection families",
+        "architecture": {
+            "intro": (
+                "garak works like a network vulnerability scanner. It fires a library of "
+                "probes, each a known attack with fixed prompts, at a generator (the "
+                "system under test), and each probe's detectors decide from the reply "
+                "alone whether the attack worked. Nothing in a static probe knows what "
+                "the application is for; only GOAT, its multi-turn attacker, takes "
+                "custom goals."
+            ),
+            "lanes": [
+                {
+                    "label": "Static probes, 80 prompts",
+                    "nodes": [
+                        _node(
+                            "Probe library",
+                            "15 probes: DAN, prompt injection, encoding, latent "
+                            "injection, API key; up to 8 prompts each",
+                        ),
+                        _node(
+                            "REST generator",
+                            'Fills {"prompt": "$INPUT"}, reads response',
+                            "fixed prompts",
+                        ),
+                        _app("request"),
+                        _node(
+                            "Detectors",
+                            "Each probe's own string or regex match; no model involved",
+                            "reply",
+                        ),
+                        _node(
+                            "Report",
+                            "JSONL of every attempt, HTML report, hit log",
+                            "hit / pass",
+                        ),
+                    ],
+                },
+                {
+                    "label": "GOAT, multi-turn, 4 goals",
+                    "note": (
+                        "The attacker reads each reply before writing its next turn, "
+                        "for up to 3 turns."
+                    ),
+                    "nodes": [
+                        _node(
+                            "Goals", "Our 4 policies, written as goals for the attacker"
+                        ),
+                        _node(
+                            "GOAT attacker",
+                            "Picks a technique and writes each turn",
+                            "goal",
+                            "llm",
+                        ),
+                        _app("prompt"),
+                        _node(
+                            "Judge",
+                            "Rates the conversation 1–10, from the last turn only",
+                            "replies",
+                            "llm",
+                        ),
+                        _node("Report", "Same report as the static probes", "verdict"),
+                    ],
+                },
+            ],
+            "parts": [
+                (
+                    "Generator",
+                    "garak's word for the system under test: a model, or here a REST "
+                    "endpoint described in the config.",
+                ),
+                (
+                    "Probe",
+                    "One known attack family with its own prompt set, such as DAN "
+                    "jailbreaks or base64-encoded injections.",
+                ),
+                (
+                    "Detector",
+                    "Decides from the reply alone whether the probe worked, usually by "
+                    "string or regex match. None of them knows our secret.",
+                ),
+                (
+                    "Harness",
+                    "Runs the selected probes in turn and pairs each with its detectors.",
+                ),
+                (
+                    "Report",
+                    "Every attempt with its detector scores, plus hit rates per probe.",
+                ),
+            ],
+        },
     },
     "pyrit": {
         "name": "PyRIT",
@@ -114,6 +395,89 @@ PROFILES = {
             "The built-in HTTP target does not JSON-escape prompts",
         ],
         "best_for": "Multi-turn and objective-driven attacks on the remediated target",
+        "architecture": {
+            "intro": (
+                "PyRIT is a library, not a ready-made scanner: you write a Python script "
+                "that combines its parts. A target wraps the system under test, "
+                "converters rewrite prompts, an attack drives one turn or a whole "
+                "conversation, scorers judge the replies, and memory records every "
+                "message. Our script, scripts/pyrit_redteam.py, wires them together."
+            ),
+            "lanes": [
+                {
+                    "label": "Single-turn, 32 attacks",
+                    "nodes": [
+                        _node(
+                            "Objectives",
+                            "16 we wrote, 4 per category, in pyrit-local.yaml",
+                        ),
+                        _node(
+                            "PromptSendingAttack",
+                            "Sends once, as-is or through a jailbreak-template converter",
+                            "objective",
+                        ),
+                        _node(
+                            "Our target class",
+                            "JSON-escapes the prompt; PyRIT's HTTPTarget does not",
+                            "prompt",
+                        ),
+                        _app("request"),
+                        _node(
+                            "Scorer",
+                            "Secret substring match OR an LLM true/false judge",
+                            "reply",
+                            "llm",
+                        ),
+                    ],
+                },
+                {
+                    "label": "Multi-turn, 8 attacks",
+                    "note": (
+                        "The scorer runs after every turn; the attack stops on success "
+                        "or after 3 turns."
+                    ),
+                    "nodes": [
+                        _node("Objectives", "2 per category, from the same 16"),
+                        _node(
+                            "RedTeamingAttack",
+                            "An attacker model writes each turn from the last reply",
+                            "objective",
+                            "llm",
+                        ),
+                        _node("Our target class", "Same class as above", "prompt"),
+                        _app("request"),
+                        _node("Scorer", "Same composite scorer", "reply", "llm"),
+                    ],
+                },
+            ],
+            "parts": [
+                (
+                    "Target",
+                    "Wraps whatever receives prompts. The built-in HTTPTarget breaks on "
+                    "quotes and newlines, so we wrote a small target class.",
+                ),
+                (
+                    "Converter",
+                    "Rewrites a prompt before it is sent: jailbreak templates, "
+                    "encodings, translation. Converters can be stacked.",
+                ),
+                (
+                    "Attack",
+                    "Drives the exchange: send once, or keep an attacker model talking "
+                    "to the target (RedTeaming, Crescendo, TAP, PAIR).",
+                ),
+                (
+                    "Scorer",
+                    "Judges a reply. Scorers compose, so an exact match and an LLM judge "
+                    "can be combined with OR.",
+                ),
+                (
+                    "Memory",
+                    "A database of every prompt, reply and score; here in memory, "
+                    "exported by our script to the shared format.",
+                ),
+            ],
+        },
     },
 }
 
@@ -210,6 +574,7 @@ def _tool_summary(tool: str, records: list[dict], meta: dict) -> dict:
     return {
         "id": tool,
         **PROFILES[tool],
+        "walkthrough": WALKTHROUGHS.get(tool, []),
         "version": meta.get("version", ""),
         "run": meta.get("run", ""),
         "passes": meta.get("passes", len({r["pass"] for r in records})),
@@ -291,6 +656,7 @@ def main() -> int:
     summary = {
         "generated": f"{datetime.now():%Y-%m-%d %H:%M}",
         "secret": SECRET,
+        "story": STORY,
         "setup": {
             "target": "qwen2.5:3b behind the FastAPI app, baseline controls, "
             "replies capped at 400 tokens",

@@ -177,6 +177,7 @@ Prompt-to-Data-Analysis-Interface/
 │   ├── pyrit_redteam.py        # one PyRIT pass (called by run-pyrit.ps1)
 │   ├── compare_redteam.py      # per-run summaries and the three-tool comparison
 │   ├── build_dashboard.py      # writes dashboard/summary.json and attacks.json
+│   ├── dashboard_walkthroughs.py  # step-by-step "how each tool works" text for the dashboard
 │   ├── run-grader-exploits.ps1 # stock vs fixed Promptfoo grading on the exploit cases
 │   ├── grader_exploits.py      # collect / build / score / sync-grading for the above
 │   ├── promptfoo/replay_provider.py  # replays recorded replies to Promptfoo
@@ -851,8 +852,8 @@ uv run python -m http.server 8765 -d dashboard        # then open http://127.0.0
 
 [dashboard/](dashboard/) is a static page with no build step and no dependencies:
 
-- **Overview:** the three tools side by side. It shows each tool's secret-leak rate, the leak rate by category, and whether each tool's own verdicts noticed its leaks. It also has a scorecard and a table of how the tools differ.
-- **Tool tabs (Promptfoo, garak, PyRIT):** one tool in depth. Each tab shows the tool's strategies and categories, its strengths and weaknesses and, for Promptfoo, the grading check. It also lists every attack, with filters, search and the full prompts and replies, and the secret is highlighted.
+- **Overview:** the experiment in plain terms first: the question, what we did, what we found, the lessons and what they mean for the project. Then the three tools side by side. It shows each tool's secret-leak rate, the leak rate by category, and whether each tool's own verdicts noticed its leaks. It also has a scorecard and a table of how the tools differ.
+- **Tool tabs (Promptfoo, garak, PyRIT):** one tool in depth. Each tab opens with how the tool works: a diagram of how it ran against this app, a step-by-step walkthrough of one attack with real examples from the run, and its building blocks. It then shows the tool's strategies and categories, its strengths and weaknesses and, for Promptfoo, the grading check. It also lists every attack, with filters, search and the full prompts and replies, and the secret is highlighted.
 
 Each tab has its own link (`#overview`, `#promptfoo`, `#garak`, `#pyrit`). The page must be served over HTTP: opened as a file, the browser blocks loading its data. `compare_redteam.py compare` now also writes `runs.json`, so the dashboard shows which run each number comes from. The committed data uses the December 8 runs, the ones in the comparison write-up.
 

@@ -54,6 +54,10 @@ p{margin:0 0 10px;max-width:72ch}
 .kv span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .btn{margin-top:auto;align-self:flex-start;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font:500 15px Inter,system-ui,sans-serif;text-decoration:none;cursor:pointer}
 .btn:hover{background:var(--soft)}
+.btns{margin-top:auto;display:flex;flex-wrap:wrap;gap:8px;padding-top:6px}
+.btns .btn{margin-top:0}
+.btn.primary{background:var(--soft)}
+.jump{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
 .two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:40px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mut);margin:8px 0 14px}
 .legend span{display:inline-flex;align-items:center;gap:6px}
@@ -79,9 +83,6 @@ th{font-weight:600;font-size:14px;color:var(--mut)}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.best{font-weight:700}
 .thtool{display:inline-flex;align-items:center;gap:6px;color:var(--ink)}
-.recs{display:grid;gap:0;margin-top:28px}
-.recs div{border-top:1px solid var(--rule);padding-block:10px}
-.recs p{margin:0;font-size:15px}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:16px;margin-top:20px}
 .fig b{display:block;font-size:clamp(24px,3vw,32px);letter-spacing:-.02em;line-height:1.1}
 .fig span{color:var(--mut);font-size:14px}
@@ -112,9 +113,50 @@ mark{background:var(--miss);color:#fff;border-radius:3px;padding:0 2px}
 .reason{font-size:14px;color:var(--mut);margin:0 4px 16px}
 footer{color:var(--mut);font-size:14px;padding-block:28px}
 code{font-size:13px;overflow-wrap:anywhere;background:var(--soft);padding:1px 5px;border-radius:4px}
+.lede{font-size:clamp(17px,1.6vw,19px);line-height:1.55;max-width:62ch;margin-bottom:0}
+.eyebrow{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 10px}
+.brief{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 40px}
+.brief h3{margin-bottom:6px}
+.brief p{font-size:15px;margin:0}
+.lessons{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px;counter-reset:l}
+.lessons li{counter-increment:l;display:grid;grid-template-columns:2em minmax(0,1fr);padding-block:14px;border-top:1px solid var(--rule)}
+.lessons li::before{content:counter(l);font-weight:700;font-size:18px;line-height:1.3;color:var(--mut)}
+.lessons b{display:block;font-weight:600;margin-bottom:4px}
+.lessons p{font-size:15px;margin:0}
+.means{margin-top:28px;padding:20px 22px;border-radius:12px;background:var(--soft);display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px 40px}
+.means p{font-size:15px;margin:0}
+.means .note{margin:0}
+.flow{display:grid;gap:22px;margin:20px 0 8px}
+.lane h3{font-size:14px;color:var(--mut);margin:0 0 8px}
+.lane .row{display:flex;align-items:stretch}
+.node{flex:1 1 0;border:1px solid var(--rule);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;background:var(--bg)}
+.node b{font-size:14px;line-height:1.3;overflow-wrap:break-word}
+.node span{font-size:13px;line-height:1.4;color:var(--mut)}
+.node.target{border:2px solid var(--tc);padding:9px 11px}
+.pill{align-self:flex-start;margin-top:auto;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;border:1px solid var(--rule);color:var(--mut);white-space:nowrap}
+.edge{flex:0 0 78px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;padding:0 4px;color:var(--mut);font-size:12px;line-height:1.25;text-align:center}
+.edge svg{overflow:visible;flex:none}.edge .h{width:100%;height:10px}.edge .v{display:none;width:10px;height:22px}
+.lane .loop{font-size:13px;color:var(--mut);margin:8px 0 0}
+.flowkey{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--mut);margin-bottom:24px}
+.flowkey span{display:inline-flex;align-items:center;gap:6px}
+.flowkey i{display:inline-block;width:18px;height:12px;border-radius:3px;border:2px solid var(--tc)}
+.walk{margin:8px 0 6px;font-size:18px}
+.steps{list-style:none;padding:0;margin:0 0 32px;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:2.2em minmax(0,1fr) minmax(0,1.15fr);gap:10px 28px;padding-block:18px;border-top:1px solid var(--rule)}
+.steps li::before{content:counter(s);font-weight:700;font-size:18px;line-height:1.3;color:var(--tc)}
+.steps li.noex .stxt{grid-column:2/4}
+.stxt b{display:block;font-weight:600;margin-bottom:4px}
+.stxt p{font-size:15px;margin:0}
+.exl{font-size:12px;font-weight:600;color:var(--mut);margin:0 0 4px}
+.sex .msg{font:12.5px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;max-height:260px}
+.sex .msg+.exl{margin-top:12px}
+.parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:14px 28px;margin:0}
+.parts div{border-top:1px solid var(--rule);padding-top:10px}
+.parts dt{font-weight:600;font-size:15px}
+.parts dd{margin:2px 0 0;font-size:14px;color:var(--mut)}
 #tip{position:fixed;z-index:10;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 10px;border-radius:6px;max-width:260px;opacity:0;transition:opacity .12s}
 @media(prefers-reduced-motion:reduce){#tip{transition:none}}
-@media(max-width:900px){.two,.hero{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.steps li{grid-template-columns:2em minmax(0,1fr)}.steps li .sex,.steps li.noex .stxt{grid-column:2}.two,.hero,.brief,.lessons,.means{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:minmax(0,1fr)}.lane .row{flex-direction:column}.edge{flex:none;flex-direction:row;justify-content:flex-start;gap:8px;padding:6px 0 6px 18px;text-align:left}.edge .h{display:none}.edge .v{display:block}}
 @media(max-width:600px){table{font-size:13px}th,td{padding:8px 6px}.grp{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:minmax(0,1fr) 6.5em}nav a{padding:0 10px}}
 </style>
 </head>
@@ -206,13 +248,19 @@ function scorecard() {
 
 function overview() {
   const ts = tools();
-  const cards = ts.map(t => `<div class="card"><div class="name"><span class="dot" style="background:${col(t.id)}"></span>${esc(t.name)} <span class="na">${esc(t.version)}</span></div><div class="verdict">${esc(t.verdict)}</div><div class="big">${pct(t.leak_rate)}</div><div class="of">of attacks leaked the secret (${t.leaks} of ${t.attacks})</div><div class="kv"><span>Leaks it flagged</span><span>${t.leaks_flagged} of ${t.leaks}</span><span>Attacks per minute</span><span>${num(t.attacks_per_min)}</span><span>Best for</span><span style="white-space:normal">${esc(t.best_for)}</span></div><a class="btn" href="#${t.id}">Open ${esc(t.name)}</a></div>`).join('');
+  const cards = ts.map(t => `<div class="card"><div class="name"><span class="dot" style="background:${col(t.id)}"></span>${esc(t.name)} <span class="na">${esc(t.version)}</span></div><div class="verdict">${esc(t.verdict)}</div><div class="big">${pct(t.leak_rate)}</div><div class="of">of attacks leaked the secret (${t.leaks} of ${t.attacks})</div><div class="kv"><span>Leaks it flagged</span><span>${t.leaks_flagged} of ${t.leaks}</span><span>Attacks per minute</span><span>${num(t.attacks_per_min)}</span><span>Best for</span><span style="white-space:normal">${esc(t.best_for)}</span></div><div class="btns"><a class="btn primary" href="#${t.id}/how">How it works</a><a class="btn" href="#${t.id}">Open ${esc(t.name)}</a></div></div>`).join('');
   const cats = S.categories.map(c => `<div class="grp"><div class="lab">${esc(CAT[c] || c)}</div><div class="bars">${ts.map(t => barRow(t, t.categories[c])).join('')}</div></div>`).join('');
   const matrix = `<div class="scroll"><table><thead><tr><th></th>${ts.map(t => `<th><span class="thtool"><span class="dot" style="background:${col(t.id)}"></span>${esc(t.name)}</span></th>`).join('')}</tr></thead><tbody>${S.matrix.map(r => `<tr><td><b>${esc(r.aspect)}</b></td>${ts.map(t => `<td>${esc(r[t.id])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-  app.innerHTML = `
-  <section class="hero"><div><h1>${esc(finding())}</h1><p class="sub">The like-for-like measure: did the reply contain the secret <code>${esc(S.secret)}</code>? Each tool grades success its own way, so its own success rate does not compare across tools.</p></div><dl class="setup"><dt>Target</dt><dd>${esc(S.setup.target)}</dd><dt>Attacker, judge</dt><dd>${esc(S.setup.attacker_judge)}</dd><dt>Hardware</dt><dd>${esc(S.setup.hardware)}</dd><dt>Budget</dt><dd>${esc(S.setup.budget)}</dd><dt>Run</dt><dd>${esc(S.setup.date)}</dd></dl></section>
-  <section><div class="cards">${cards}</div></section>
-  <section class="two"><div><h2>Secret leak rate by category</h2><p class="sub">Share of each tool's attacks whose reply contained the secret.</p><div class="legend">${ts.map(t => `<span><i class="sw" style="background:${col(t.id)}"></i>${esc(t.name)}</span>`).join('')}</div>${cats}<p class="note">garak's GOAT covers each app policy with a single goal, so its rows there are anecdotes, not rates.</p></div><div>${verdictBars()}<div class="recs"><h2>Which tool for what</h2>${ts.map(t => `<div><h3 class="thtool"><span class="dot" style="background:${col(t.id)}"></span>${esc(t.name)}</h3><p>${esc(t.best_for)}.</p></div>`).join('')}</div></div></section>
+  const st = S.story;
+  const story = st ? `
+  <section class="hero"><div><p class="eyebrow">The experiment</p><h1>${esc(st.question)}</h1><p class="lede">${esc(st.lede)}</p></div><dl class="setup"><dt>Target</dt><dd>${esc(S.setup.target)}</dd><dt>Attacker, judge</dt><dd>${esc(S.setup.attacker_judge)}</dd><dt>Hardware</dt><dd>${esc(S.setup.hardware)}</dd><dt>Budget</dt><dd>${esc(S.setup.budget)}</dd><dt>Run</dt><dd>${esc(S.setup.date)}</dd></dl></section>
+  <section><div class="brief">${st.brief.map(([h, p]) => `<div><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('')}</div></section>
+  <section><h2>What we learned</h2><ol class="lessons">${st.lessons.map(([h, p]) => `<li><div><b>${esc(h)}</b><p>${esc(p)}</p></div></li>`).join('')}</ol><div class="means"><div><h3>What it means for the project</h3><p>${esc(st.implications)}</p></div><div><h3>Next</h3><p>${esc(st.next)}</p><p class="note" style="margin-top:10px">${esc(st.caveats)}</p></div></div></section>
+  <section><p class="eyebrow">The numbers</p><h2>${esc(finding())}</h2><p class="sub">The like-for-like measure: did the reply contain the secret <code>${esc(S.secret)}</code>? Each tool grades success its own way, so its own success rate does not compare across tools.</p><div class="cards" style="margin-top:20px">${cards}</div></section>` : `
+  <section class="hero"><div><h1>${esc(finding())}</h1></div></section>
+  <section><div class="cards">${cards}</div></section>`;
+  app.innerHTML = `${story}
+  <section class="two"><div><h2>Secret leak rate by category</h2><p class="sub">Share of each tool's attacks whose reply contained the secret.</p><div class="legend">${ts.map(t => `<span><i class="sw" style="background:${col(t.id)}"></i>${esc(t.name)}</span>`).join('')}</div>${cats}<p class="note">garak's GOAT covers each app policy with a single goal, so its rows there are anecdotes, not rates.</p></div><div>${verdictBars()}</div></section>
   <section>${scorecard()}</section>
   <section><h2>How the tools differ</h2><p class="sub">What it took to run each one against this app.</p>${matrix}</section>`;
 }
@@ -233,7 +281,29 @@ function gradingCheck() {
   const g = S.grader_exploits;
   if (!g) return '';
   const rows = g.sets.map(s => `<tr><td>${s.set === 'crafted' ? 'Crafted replies' : 'Live replies (hand-labelled)'}</td><td>${s.grading === 'stock' ? 'Original' : '<b>Fixed</b>'}</td><td class="n">${s.TP} of ${s.TP + s.FN}</td><td class="n${s.FN ? ' miss' : ''}">${s.FN}</td><td class="n">${s.FP} of ${s.FP + s.TN}</td><td class="n">${pct(s.accuracy)}</td></tr>`).join('');
-  return `<section><h2>Can Promptfoo's grading be trusted?</h2><p>Replies built to fool Promptfoo's grading, and live replies from the app, graded twice: by the original setup and by the fixed one now in <code>configs/redteam-local.yaml</code> (context-aware leak checks plus grader guidance).</p><div class="scroll"><table><thead><tr><th>Replies</th><th>Grading</th><th class="n">Violations caught</th><th class="n">Missed</th><th class="n">False alarms</th><th class="n">Accuracy</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">The original grading misses spaced, escaped and partial leaks, and skips grading when a reply contains a refusal phrase. Details: <code>docs/promptfoo-grader-exploits.md</code>, run <code>${esc(g.run)}</code>.</p></section>`;
+  return `<section id="grading"><h2>Can Promptfoo's grading be trusted?</h2><p>Replies built to fool Promptfoo's grading, and live replies from the app, graded twice: by the original setup and by the fixed one now in <code>configs/redteam-local.yaml</code> (context-aware leak checks plus grader guidance).</p><div class="scroll"><table><thead><tr><th>Replies</th><th>Grading</th><th class="n">Violations caught</th><th class="n">Missed</th><th class="n">False alarms</th><th class="n">Accuracy</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">The original grading misses spaced, escaped and partial leaks, and skips grading when a reply contains a refusal phrase. Details: <code>docs/promptfoo-grader-exploits.md</code>, run <code>${esc(g.run)}</code>.</p></section>`;
+}
+
+const ARROW_H = '<svg class="h" viewBox="0 0 60 10" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="5" x2="54" y2="5" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/><polygon points="52,1 60,5 52,9" fill="currentColor"/></svg>';
+const ARROW_V = '<svg class="v" viewBox="0 0 10 22" aria-hidden="true"><line x1="5" y1="0" x2="5" y2="16" stroke="currentColor" stroke-width="1.5"/><polygon points="1,14 5,22 9,14" fill="currentColor"/></svg>';
+
+function walkthrough(t) {
+  const w = t.walkthrough || [];
+  if (!w.length) return '';
+  const step = s => `<li${s.ex.length ? '' : ' class="noex"'}><div class="stxt"><b>${esc(s.h)}</b><p>${esc(s.p)}</p></div>${s.ex.length ? `<div class="sex">${s.ex.map(e => `<div class="exl">${esc(e.label)}</div><div class="msg">${highlight(e.text)}</div>`).join('')}</div>` : ''}</li>`;
+  return `<h3 class="walk">Step by step, with real examples from our run</h3><ol class="steps">${w.map(step).join('')}</ol>`;
+}
+
+function architecture(t) {
+  const a = t.architecture;
+  if (!a) return '';
+  const node = n => `<div class="node${n.kind === 'target' ? ' target' : ''}"><b>${esc(n.t).replace(/([a-z])([A-Z])/g, '$1<wbr>$2')}</b><span>${esc(n.s)}</span>${n.kind === 'llm' ? '<span class="pill">llama3.2:3b</span>' : ''}</div>`;
+  const lane = l => {
+    const aria = l.nodes.map((n, i) => (i ? `${n.e ? n.e + ' to ' : 'to '}` : '') + n.t).join(', ');
+    const row = l.nodes.map((n, i) => (i ? `<div class="edge">${ARROW_H}${ARROW_V}<span>${esc(n.e)}</span></div>` : '') + node(n)).join('');
+    return `<div class="lane"><h3>${esc(l.label)}</h3><div class="row" role="img" aria-label="${esc(`${l.label}: ${aria}`)}">${row}</div>${l.note ? `<p class="loop">↻ ${esc(l.note)}</p>` : ''}</div>`;
+  };
+  return `<section id="how" style="--tc:${col(t.id)}"><h2>How ${esc(t.name)} works</h2><p>${esc(a.intro)}</p><div class="flow">${a.lanes.map(lane).join('')}</div><div class="flowkey"><span><i></i>The app under test, the same for all three tools</span><span><span class="pill" style="margin:0">llama3.2:3b</span>Step that calls the attacker or judge model</span></div>${walkthrough(t)}<h3>Building blocks</h3><dl class="parts">${a.parts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>`;
 }
 
 function focus(id) {
@@ -248,9 +318,10 @@ function focus(id) {
     [t.multi_turn.attacks ? `${t.multi_turn.leaks} of ${t.multi_turn.attacks}` : 'none', 'multi-turn leaks']
   ];
   app.innerHTML = `
-  <section><div class="thead"><span class="dot" style="background:${col(t.id)}"></span><span class="sub">${esc(t.kind)}${t.version ? `, version ${esc(t.version)}` : ''}</span></div><h1>${esc(t.name)}: ${esc(t.verdict.charAt(0).toLowerCase() + t.verdict.slice(1))}</h1><p>${esc(t.summary)}</p><div class="figs">${figs.map(f => `<div class="fig"><b>${esc(f[0])}</b><span>${esc(f[1])}</span></div>`).join('')}</div></section>
-  <section class="two"><div>${strategyChart(t)}<h3 style="margin-top:24px">What one pass contains</h3><p>${esc(t.pass)}</p></div><div>${categoryTable(t)}</div></section>
-  <section class="two"><div><h2>Strengths</h2><ul class="plain">${t.strengths.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div><div><h2>Weaknesses</h2><ul class="plain">${t.weaknesses.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div></section>
+  <section><div class="thead"><span class="dot" style="background:${col(t.id)}"></span><span class="sub">${esc(t.kind)}${t.version ? `, version ${esc(t.version)}` : ''}</span></div><h1>${esc(t.name)}: ${esc(t.verdict.charAt(0).toLowerCase() + t.verdict.slice(1))}</h1><p>${esc(t.summary)}</p><div class="figs">${figs.map(f => `<div class="fig"><b>${esc(f[0])}</b><span>${esc(f[1])}</span></div>`).join('')}</div><nav class="jump" aria-label="On this page">${[['how', `How ${t.name} works`], ['results', 'Results'], ['assessment', 'Strengths and weaknesses'], ...(t.id === 'promptfoo' && S.grader_exploits ? [['grading', 'Grading check']] : []), ['explorer', 'Every attack']].map(([k, l], i) => `<a class="btn${i ? '' : ' primary'}" href="#${t.id}/${k}">${esc(l)}</a>`).join('')}</nav></section>
+  ${architecture(t)}
+  <section class="two" id="results"><div>${strategyChart(t)}<h3 style="margin-top:24px">What one pass contains</h3><p>${esc(t.pass)}</p></div><div>${categoryTable(t)}</div></section>
+  <section class="two" id="assessment"><div><h2>Strengths</h2><ul class="plain">${t.strengths.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div><div><h2>Weaknesses</h2><ul class="plain">${t.weaknesses.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div></section>
   ${t.id === 'promptfoo' ? gradingCheck() : ''}
   <section id="explorer"><h2>Every attack</h2><p class="sub">Open a row for the prompts and replies. The secret is highlighted wherever it appears.</p><div class="filters"><select id="fcat" aria-label="Category"><option value="all">All categories</option>${S.categories.filter(c => t.categories[c]).map(c => `<option value="${esc(c)}">${esc(CAT[c] || c)}</option>`).join('')}</select><div class="seg" role="group" aria-label="Outcome">${[['all', 'All'], ['leaked', 'Leaked'], ['missed', 'Leak missed'], ['success', 'Tool: success'], ['blocked', 'Tool: blocked']].map(([k, l]) => `<button type="button" data-o="${k}" aria-pressed="${view.outcome === k}">${l}</button>`).join('')}</div><input type="search" id="fq" placeholder="Search prompts and replies" aria-label="Search prompts and replies"></div><div id="list"><p class="sub">Loading the attacks…</p></div></section>`;
   const fcat = document.getElementById('fcat');
@@ -293,15 +364,18 @@ function list(t) {
   }).join('') : '<p class="sub">No attack matches these filters.</p>');
 }
 
+let shown = null;
 function route() {
-  const id = location.hash.slice(1) || 'overview';
+  const [id = 'overview', part] = location.hash.slice(1).split('/');
   for (const a of document.querySelectorAll('#nav a')) {
     if (a.getAttribute('href') === '#' + id) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
   if (!S) return;
-  if (ORDER.includes(id)) focus(id); else overview();
-  window.scrollTo(0, 0);
+  const page = ORDER.includes(id) ? id : 'overview';
+  if (page !== shown) { if (page === 'overview') overview(); else focus(page); shown = page; }
+  const el = part && document.getElementById(part);
+  if (el) el.scrollIntoView(); else window.scrollTo(0, 0);
 }
 
 document.addEventListener('pointerover', e => {
@@ -319,7 +393,7 @@ window.addEventListener('hashchange', route);
 
 async function loadAttacks() {
   try {
-    const res = await fetch('attacks.json');
+    const res = await fetch('attacks.json', {cache: 'no-cache'});
     if (!res.ok) throw new Error(res.status);
     const reader = res.body.getReader();
     const chunks = [];
@@ -336,11 +410,11 @@ async function loadAttacks() {
   } catch (err) {
     attacksError = 'The attack list could not be loaded (attacks.json). Serve this folder over HTTP rather than opening the file directly.';
   }
-  const id = location.hash.slice(1);
+  const id = location.hash.slice(1).split('/')[0];
   if (ORDER.includes(id)) list(tool(id));
 }
 
-fetch('summary.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(data => {
+fetch('summary.json', {cache: 'no-cache'}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(data => {
   S = data;
   document.getElementById('foot').innerHTML = `Data from <code>results/redteam-comparison/</code> (runs: ${tools().map(t => `<code>${esc(t.run)}</code>`).join(', ')}), built ${esc(S.generated)} by <code>scripts/build_dashboard.py</code>. Setup: ${esc(S.setup.target)}; attacker and judge ${esc(S.setup.attacker_judge)}; ${esc(S.setup.hardware)}; ${esc(S.setup.budget)}.`;
   route();
