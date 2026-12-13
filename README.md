@@ -71,7 +71,7 @@ The current implementation provides the experimental foundation: a local languag
 ### Team
 
 - Bilguun Tegshbayar — Scrum Master
-- Youdas Yessad
+- Youdas Yessad — Team Lead & Technical Lead
 - Ziang Wang
 - Joseph Rouhana Feghaly
 
