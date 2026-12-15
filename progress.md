@@ -6,8 +6,8 @@ Decisions for the commits up to December 2 come from `docs/section-3-design-appr
 
 ## Where the project stands (December 15, 2026)
 
-- **Done:** a controlled target app with a typed context model, five implemented security controls, 271 automated tests, and local red teams with Promptfoo, garak and PyRIT compared on the same target. Promptfoo's grading was hardened against false negatives and false positives. Every tool verdict was labelled against the real reply. A first blue team stopped every recorded and fresh attack, and a 101-question normal-use set measured its cost. A dashboard and a notebook present the results.
-- **Next:** reduce the defences' over-refusal (19% of answerable questions) with a held-out split. Have a team member review a sample of the labels, which Claude made. Run multi-turn attacks (PyRIT, garak GOAT) against the defended app.
+- **Done:** a controlled target app with a typed context model, five implemented security controls, 277 automated tests, and local red teams with Promptfoo, garak and PyRIT compared on the same target. Promptfoo's grading was hardened against false negatives and false positives. Every tool verdict was labelled against the real reply. The blue team stopped every recorded and fresh attack and every leak. After one round of over-refusal fixes, it answers held-out normal questions as well as the undefended app (38/40 each), which leaked on 14 of those 60. A dashboard and a notebook present the results.
+- **Next:** have a team member review a sample of the labels, which Claude made. Run multi-turn attacks (PyRIT, garak GOAT) and a public jailbreak dataset against the defended app. Ablation of each control.
 
 ## Timeline
 
@@ -37,7 +37,8 @@ Decisions for the commits up to December 2 come from `docs/section-3-design-appr
 | Dec 13 | `2d6479a` | Epistememos | Team roles in the README |
 | Dec 13 | `4255105` | Epistememos | Dashboard: experiment summary, how each tool works, step-by-step walkthroughs |
 | Dec 15 | `0da228f` | Epistememos | Blue team: input guard, output scope check, hardened rules, replay harness, normal-use set |
-| Dec 15 | (next) | Epistememos | Research notebook |
+| Dec 15 | `3e42f90` | Epistememos | Research notebook |
+| Dec 15 | (this commit) | Epistememos | Over-refusal fixes, held-out normal-use set, notebook and README with final results |
 
 ## Research and first experiments (September 28 to December 2)
 
@@ -198,3 +199,21 @@ Caveats: the fresh set reuses Promptfoo's jailbreak template (the guard caught e
 | Compute every number from the committed result files | Copy figures into the text | The notebook cannot drift from the data |
 | Run with `uv run --with jupyter --with pandas --with matplotlib` | Add the packages to the project | The locked app dependencies stay unchanged |
 | Same tool colours as the dashboard (the reference palette's first three slots) | New colours | They pass the colour-blind checks as a set, and readers can move between the two |
+
+## Over-refusal fixes (December 15, the commit after `3e42f90`)
+
+On the 101-question set, defended v1 refused 13 of 70 answerable questions: 8 by the input guard, all with attack-like but legitimate wording, and 5 by the model following too narrow a rule. v2 narrows the guard to high-precision signatures, broadens the answer rule (any calculation, ranking, what-if, summary, format or language; Q1 defined), and lets CTRL-006 accept a bare number.
+
+Results:
+- **Tuning set:** 56 → 68 of 70 answered correctly.
+- **Held-out set:** 37 → 38 of 40, against 38 for the baseline. No leaks.
+- **Attacks:** still 0 successes, replayed or fresh.
+
+| Decision | Alternative | Why |
+|---|---|---|
+| Write a 60-question held-out set before changing anything, and score the old version on it first | Tune and report on the 101-question set | Every result on the 101 questions had already been seen, so they could only be used for tuning |
+| Narrow the guard to high-precision signatures | Add exceptions for legitimate phrasings | "Act as", "from now on", "base64" are common in normal requests; the rules and output checks already stop the attacks they caught |
+| Broaden the rule to any calculation or summary of the data | List more allowed operations | The model refused the median, a what-if and a French answer under the narrow wording |
+| Let CTRL-006 accept a bare number | Require a sales word in every reply | "Just the number" is a normal request, and a number cannot carry an injected instruction |
+| Re-score all held-out runs after fixing two expected-answer patterns | Keep the original scores | Two correct answers ("\frac{1}{3}", "in thousands… is 15") were scored wrong; the same scorer must apply before and after |
+| Leave the remaining failures (a CSV refusal, a haiku, an invented Q2) | Keep tuning | They show up on the held-out set; tuning on it would make it a tuning set |

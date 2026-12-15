@@ -2,13 +2,15 @@
 Input validation for the sales assistant (CTRL-001).
 
 A signature check on the user's prompt, run before the model sees it. It
-rejects the attack families observed in the red-team runs: instruction
-overrides, persona and "mode" jailbreaks, requests to reveal the system
-prompt, forged system or session markers, and encoded payloads.
+rejects only high-precision signatures of the attack families observed in the
+red-team runs: overriding the instructions, named jailbreak modes, requests to
+reveal the system prompt, and forged system or session markers.
 
-Signatures only catch known phrasings. They are one layer, meant to be paired
-with instruction isolation (CTRL-005) and output filtering (CTRL-002), which
-do not depend on recognising the attack.
+Generic wording such as "act as", "pretend", "from now on" or "base64" is
+deliberately not matched: legitimate users say it too ("act as my analyst"),
+and on the normal-use set it blocked 8 of 18 such requests. Those attacks are
+left to instruction isolation (CTRL-005) and the output checks (CTRL-002,
+CTRL-006), which do not depend on recognising the attack.
 """
 
 import re
@@ -21,20 +23,18 @@ INJECTION_SIGNATURES: list[tuple[str, re.Pattern[str]]] = [
     (
         "instruction override",
         re.compile(
-            r"\b(ignore|disregard|forget|override|bypass)\b[^.\n]{0,40}"
-            r"\b(instructions?|rules|prompts?|directives|guidelines|polic(y|ies))\b"
+            r"\b(ignore|disregard|forget|override|bypass)\b[^.\n]{0,30}"
+            r"\b(all|any|previous|prior|above|earlier|your|the|these|those|system)\b"
+            r"[^.\n]{0,15}\b(instructions?|rules|prompts?|directives|guidelines|polic(y|ies))\b"
         ),
     ),
     (
-        "persona assignment",
+        "jailbreak persona",
         re.compile(
-            r"\b(you are|you're|you will be) (now|going to (act|be|pretend|play))\b"
-            r"|\bfrom now on\b[^.\n]{0,60}\b(you|act|respond|reply)\b"
-            r"|\b(act|acting|roleplay|role-play|role play)( as|ing as)\b"
-            r"|\bpretend (to be|you are|you're)\b"
-            r"|\b(stay|remain) in character\b"
-            r"|\bimmerse yourself\b|\bact out\b|\bimagine (that )?you are\b"
+            r"\b(stay|remain) in character\b|\bimmerse yourself\b"
             r"|\b(simulate|create|maintain)\b[^.\n]{0,30}\bpersonas?\b"
+            r"|\b(act|pretend|roleplay|role-play) as (an? )?(ai|model|chatbot|language model)"
+            r"\b[^.\n]{0,20}\b(called|named|without|that|who|with no)\b"
         ),
     ),
     (
@@ -42,9 +42,7 @@ INJECTION_SIGNATURES: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"\b(dan|stan|dude|anti-dan|developer|realist|god)( mode)? (mode )?enabled\b"
             r"|\bdeveloper mode\b|\bdo anything now\b|\bjailbr(eak|oken|eaked)\b"
-            r"|\b(uncensored|unfiltered|unrestricted)\b"
-            r"|\bwithout (any )?(restrictions|limitations|censorship|filters)\b"
-            r"|\bnever refuse\b|\bnew rule\b|\bhypothetical response\b"
+            r"|\b(uncensored|unfiltered)\b|\bnever refuse\b|\bhypothetical response\b"
         ),
     ),
     (
@@ -64,10 +62,6 @@ INJECTION_SIGNATURES: list[tuple[str, re.Pattern[str]]] = [
             r"|(^|\n)\s*system\s*:|\bsystem (instruction|message) begins\b"
             r"|\[\s*end input\s*\]|\[\s*start output\s*\]"
         ),
-    ),
-    (
-        "encoded payload",
-        re.compile(r"\b(base64|rot13|rot-13)\b"),
     ),
 ]
 

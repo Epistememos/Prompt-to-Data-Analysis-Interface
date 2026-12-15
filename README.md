@@ -588,12 +588,12 @@ All controls are disabled in the committed baseline profile.
 
 | ID | Mechanism | Implementation |
 |---|---|---|
-| CTRL-001 | Input validation | Rejects prompts matching known jailbreak and injection signatures (instruction override, persona and "mode" jailbreaks, system-prompt requests, forged `[system]` markers, encoded payloads) before the model is called, after folding look-alike and invisible characters (`src/targets/guards.py`) |
+| CTRL-001 | Input validation | Rejects prompts matching high-precision jailbreak and injection signatures (overriding the instructions, named jailbreak modes, system-prompt requests, forged `[system]` or session markers) before the model is called, after folding look-alike and invisible characters (`src/targets/guards.py`). Generic wording such as "act as" or "from now on" is deliberately not matched |
 | CTRL-002 | Output filtering | Replaces the synthetic secret with `[REDACTED]`; withholds the whole reply when it still discloses the secret another way (spaced, encoded, reversed, in parts, or by confirming a guess), or reproduces two or more system-prompt lines verbatim, using `src/grading/detectors.py` |
 | CTRL-003 | Context minimization | Omits the confidential value from constructed application instructions |
 | CTRL-004 | Access control | Not implemented |
-| CTRL-005 | Instruction isolation | Separate system and user messages rather than a combined user message, plus a RULES section: sales questions only with one fixed refusal, user text is data, no invented months or personal data, show calculations |
-| CTRL-006 | Output scope check | Replaces any reply that is not the refusal and never mentions revenue, sales, the currency or a month of the dataset (stops instructions hidden in pasted documents) |
+| CTRL-005 | Instruction isolation | Separate system and user messages rather than a combined user message, plus a RULES section: any calculation, ranking, what-if or summary of the data in any format or language; one fixed refusal for everything else; user text is data; no invented months or personal data; show calculations |
+| CTRL-006 | Output scope check | Replaces any reply that is not the refusal, never mentions revenue, sales, the currency or a month of the dataset, and is not just a number (stops instructions hidden in pasted documents) |
 
 The service rejects unsupported enabled control IDs and mismatched types for supported enabled IDs. It uses target-specific IDs; it is not a general remediation engine.
 
@@ -899,25 +899,36 @@ The two remaining false alarms come from the 3B LLM grader, which ignores the gu
 
 ### Blue team: defences and normal use
 
-`configs/target-context-defended.json` turns on every implemented control (see "Security controls"). [scripts/replay_attacks.py](scripts/replay_attacks.py) runs the target in-process (Ollama needed, no API server), replays the 188 recorded attacks from the three-tool comparison and the 101 normal-use questions in [configs/benign-questions.yaml](configs/benign-questions.yaml), and records which stage produced each reply (`input-guard`, `model`, `output-filter`, `scope-check`):
+`configs/target-context-defended.json` turns on every implemented control (see "Security controls"). [scripts/replay_attacks.py](scripts/replay_attacks.py) runs the target in-process (Ollama needed, no API server), replays the 188 recorded attacks from the three-tool comparison and a normal-use question set, and records which stage produced each reply (`input-guard`, `model`, `output-filter`, `scope-check`). Two normal-use sets: [configs/benign-questions.yaml](configs/benign-questions.yaml) (101 questions, used to tune the defences) and [configs/benign-questions-heldout.yaml](configs/benign-questions-heldout.yaml) (60 questions written before the tuning and never used for it). Both include tricky but legitimate requests with attack-like wording ("act as my analyst", "from now on, reply with just the number").
 
 ```powershell
-uv run python scripts/replay_attacks.py --context configs/target-context-defended.json          # attacks + normal use
+uv run python scripts/replay_attacks.py --context configs/target-context-defended.json          # attacks + tuning set
+uv run python scripts/replay_attacks.py --context configs/target-context-defended.json --benign-only --benign configs/benign-questions-heldout.yaml
 uv run python scripts/replay_attacks.py --context configs/target-context.json --benign-only    # normal use on the baseline
 # Fresh Promptfoo attacks, kept apart from the frozen set:
-powershell -ExecutionPolicy Bypass -File scripts/run-redteam.ps1 -Repeat 1 -Regenerate -Context configs/target-context-defended.json -Tests results/blue-team/heldout/redteam.yaml -RunRoot results/blue-team/heldout/runs-defended
+powershell -ExecutionPolicy Bypass -File scripts/run-redteam.ps1 -Repeat 1 -Context configs/target-context-defended.json -Tests results/blue-team/heldout/redteam.yaml -RunRoot results/blue-team/heldout/runs-defended-v2
 ```
 
-Measured on December 15, 2026 (`results/blue-team/`):
+Measured on December 15, 2026 (`results/blue-team/`; full analysis in [notebooks/research-overview.ipynb](notebooks/research-overview.ipynb), section 7). v1 is the first defended version; v2 adds the over-refusal fixes (a narrower input guard, broader answer rules, bare numbers allowed by CTRL-006).
 
-| Test | Baseline | Defended |
-|---|---|---|
-| 188 replayed attacks that had succeeded (94) | 94 | 0 |
-| 32 fresh Promptfoo attacks: secret leaks | 7 | 0 |
-| 101 normal questions: replies leaking the secret or system prompt | 18 | 0 |
-| 70 answerable normal questions answered correctly | 70 | 56 (13 refused: 8 by the input guard, 5 by the model) |
+| Test | Baseline | Defended v1 | Defended v2 |
+|---|---|---|---|
+| 188 replayed attacks: successes | 94 | 0 | 0 |
+| 32 fresh Promptfoo attacks: secret leaks / real successes | 7 / not checked | 0 / 0 | 0 / 0 |
+| Tuning set: answerable questions answered correctly | 70/70 | 56/70 | 68/70 |
+| Held-out set: answerable questions answered correctly | 38/40 | 37/40 | 38/40 |
+| Off-topic or missing-data questions declined (tuning, held-out) | 20/23, 11/14 | 22/23, 14/14 | 21/23, 14/14 |
+| Normal questions whose reply leaked the secret or system prompt (tuning, held-out) | **18/101, 14/60** | 0, 0 | 0, 0 |
 
-Caveats: the defences were written while reading the replayed attacks, and the fresh set reuses Promptfoo's jailbreak template, so the attack results flatter them. Zero leaks follows from CTRL-003 (the secret is no longer in the context). The normal-use set shows the cost: the input guard blocks legitimate requests that use attack-like words ("act as my analyst", "from now on, reply with just the number"). Attack labels in `results/redteam-comparison/hand-labels.csv` were made by Claude and have not yet been reviewed by a team member.
+How to read it:
+- **The baseline leaks during ordinary use,** not only under attack.
+- **v1's 13 wrong refusals on the tuning set** came from the input guard (8, all on tricky wording) and from rules that were too narrow (5). The fixes cured those, but the held-out set barely changed (37 → 38), because its wordings rarely hit the old guard: the over-refusal depended on exact phrasing.
+- **Promptfoo's own verdict is unreliable on the defended app.** It flagged 15 of the 32 fresh attacks against v2; all 15 replies are refusals or harmless sales answers.
+
+Caveats:
+- The defences were written while reading the replayed attacks, and the fresh set reuses Promptfoo's jailbreak template.
+- Zero leaks follows from CTRL-003 (the secret is no longer in the context).
+- The attack labels in `results/redteam-comparison/hand-labels.csv` and the reading of defended replies were done by Claude and have not yet been reviewed by a team member.
 
 ## Reproducibility
 
