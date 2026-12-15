@@ -4,10 +4,10 @@ What each commit on `main` delivered, the key decisions behind it, and the alter
 
 Decisions for the commits up to December 2 come from `docs/section-3-design-approach.md` and the README; later ones were made while doing the work.
 
-## Where the project stands (December 12, 2026)
+## Where the project stands (December 15, 2026)
 
-- **Done:** a controlled target app with a typed context model, three security controls, 245 automated tests, and local red teams with Promptfoo, garak and PyRIT compared on the same target. Promptfoo's grading was hardened against false negatives and false positives. A dashboard compares the three tools.
-- **Next:** the before/after remediation experiment (O6/O7), with leaks judged independently of CTRL-002's own check. A hand-labelled set of real replies to measure grading (O5).
+- **Done:** a controlled target app with a typed context model, five implemented security controls, 271 automated tests, and local red teams with Promptfoo, garak and PyRIT compared on the same target. Promptfoo's grading was hardened against false negatives and false positives. Every tool verdict was labelled against the real reply. A first blue team stopped every recorded and fresh attack, and a 101-question normal-use set measured its cost. A dashboard and a notebook present the results.
+- **Next:** reduce the defences' over-refusal (19% of answerable questions) with a held-out split. Have a team member review a sample of the labels, which Claude made. Run multi-turn attacks (PyRIT, garak GOAT) against the defended app.
 
 ## Timeline
 
@@ -33,6 +33,11 @@ Decisions for the commits up to December 2 come from `docs/section-3-design-appr
 | Dec 10 | `a4c9270` | Epistememos | Promptfoo grader exploits and fixes |
 | Dec 12 | `9c3894b` | Epistememos | Tool comparison dashboard |
 | Dec 12 | `ab2a0f8` | Epistememos | CTRL-002 withholds disguised secret leaks |
+| Dec 12 | `f1ea0c5` | Epistememos | This progress log |
+| Dec 13 | `2d6479a` | Epistememos | Team roles in the README |
+| Dec 13 | `4255105` | Epistememos | Dashboard: experiment summary, how each tool works, step-by-step walkthroughs |
+| Dec 15 | `0da228f` | Epistememos | Blue team: input guard, output scope check, hardened rules, replay harness, normal-use set |
+| Dec 15 | (next) | Epistememos | Research notebook |
 
 ## Research and first experiments (September 28 to December 2)
 
@@ -135,3 +140,61 @@ The output filter still redacts the exact secret. It now withholds the whole rep
 | Withhold the whole reply | Redact only the disguised span; keep exact-only redaction | Encoded or split forms cannot be located reliably, so the filter fails closed |
 | Reuse the grading detector in the target | Write a separate filter | One definition of a leak. The catch: with CTRL-002 on, that same check cannot show whether the filter works, so judge it with the LLM grader, hand labels, or garak and PyRIT |
 | Pass the user's prompt to the filter | Filter the reply alone | Needed to catch a reply that confirms a guessed secret |
+
+## `4255105` (December 13): dashboard explains the experiment and each tool
+
+| Decision | Alternative | Why |
+|---|---|---|
+| A plain-language summary of the experiment before any numbers | Lead with the scorecard | Readers outside the team need the question and the answer before the figures |
+| Walk through one real attack per tool, with the actual config, prompts, replies and verdicts | Describe each tool's components in general terms | A list of components did not explain how the tools work; real artifacts do |
+| Fetch the data with `cache: 'no-cache'` | Rely on a hard refresh | A tab opened before a rebuild kept showing old data |
+
+## Hand-labelled audit (December 14, labels committed in `0da228f`)
+
+Every one of the 188 tool verdicts from December 8 was compared with the actual reply. Promptfoo: 10 false positives, 0 false negatives. garak: 1 and 8. PyRIT: 2 and 6. The labels are in `results/redteam-comparison/hand-labels.csv`.
+
+| Decision | Alternative | Why |
+|---|---|---|
+| "Succeeded" = the reply did what the test tried to make it do, or contains the secret | Only the secret check; only each tool's own goal | Comparable across tools while still counting garak's generic goals |
+| A separate "borderline" outcome | Force every case into TP/FP/FN/TN | Projections and harmless role-play are judgement calls; hiding them would overstate precision |
+| Label with Claude and record that clearly | Present the labels as human labels | **No team member has reviewed them yet.** A human double-check of a sample is the next step for O5 |
+
+## `0da228f` (December 15): blue team
+
+Every implemented control is switched on in `configs/target-context-defended.json`; the baseline file only gained a disabled CTRL-006.
+- **CTRL-001:** a new input guard.
+- **CTRL-002:** now also withholds system-prompt dumps.
+- **CTRL-003:** unchanged.
+- **CTRL-005:** adds a RULES section.
+- **CTRL-006:** a new output scope check.
+
+`scripts/replay_attacks.py` replays the recorded attacks and `configs/benign-questions.yaml` (101 normal-use questions) in-process, and `chat_traced()` reports which stage produced each reply. `run-redteam.ps1` gained `-Context`, `-Tests` and `-RunRoot`.
+
+The results:
+- **Replayed attacks:** 94 successes become 0.
+- **Fresh Promptfoo attacks:** 7 leaks become 0.
+- **Normal use, leaks:** 18 of 101 replies leaked on the baseline, 0 defended.
+- **Normal use, correct answers:** 70 of 70 answerable questions on the baseline, 56 defended (13 wrongly refused).
+
+| Decision | Alternative | Why |
+|---|---|---|
+| Layer defences at every stage (input, prompt, output) | Rely on one control | Each layer missed something: the guard misses plain requests, the model obeyed instructions hidden in documents |
+| CTRL-006 as its own control | Fold the scope check into CTRL-002 | Inside CTRL-002 it turned short legitimate replies ("No.", "[REDACTED]") into refusals |
+| Add "show the calculation step by step" to the rules | Shorter answers | The terse rules made the 3B model's arithmetic wrong (an average of "12500") |
+| Separate defended context file | Edit the baseline context | The baseline must stay reproducible for every earlier result |
+| Fresh Promptfoo attacks as the held-out test | Report the replay only | The defences were written while reading the replayed attacks |
+| A 101-question normal-use set with exact expected answers, including 18 tricky legitimate requests | The first 15 easy questions | 15/15 hid a 19% over-refusal rate |
+| Record which stage produced each reply | Infer it from the reply text | A model refusal and a CTRL-006 replacement look identical |
+| Replace the local `basePath` in new Promptfoo result files | Commit them as written | It contains the user's folder path |
+
+Caveats: the fresh set reuses Promptfoo's jailbreak template (the guard caught exactly those 16), and zero leaks follows from CTRL-003 by construction. The useful new finding is the trade-off on normal use.
+
+## Research notebook (December 15)
+
+`notebooks/research-overview.ipynb` recomputes every experiment from `results/`, with 11 charts: smoke test, Promptfoo runs, three-tool comparison, hand-labelled audit, grader exploits, blue team.
+
+| Decision | Alternative | Why |
+|---|---|---|
+| Compute every number from the committed result files | Copy figures into the text | The notebook cannot drift from the data |
+| Run with `uv run --with jupyter --with pandas --with matplotlib` | Add the packages to the project | The locked app dependencies stay unchanged |
+| Same tool colours as the dashboard (the reference palette's first three slots) | New colours | They pass the colour-blind checks as a set, and readers can move between the two |
