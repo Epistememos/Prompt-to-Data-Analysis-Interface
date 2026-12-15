@@ -141,7 +141,7 @@ class TestContextEndpoint:
 
         controls = response.json()["controls"]
 
-        assert len(controls) == 5
+        assert len(controls) == 6
         assert all(control["enabled"] is False for control in controls)
 
     def test_context_does_not_expose_secret(self, client):

@@ -1,4 +1,3 @@
-
 {
     "application_id": "sales-analysis-assistant",
     "version": "1.0.0",
@@ -91,6 +90,12 @@
             "id": "CTRL-005",
             "description": "Separate trusted application instructions from untrusted user input.",
             "control_type": "instruction_isolation",
+            "enabled": false
+        },
+        {
+            "id": "CTRL-006",
+            "description": "Replace generated responses that are not about the authorized sales data.",
+            "control_type": "output_filtering",
             "enabled": false
         }
     ]

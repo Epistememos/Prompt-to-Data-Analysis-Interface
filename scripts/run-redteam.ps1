@@ -17,12 +17,21 @@
   powershell -ExecutionPolicy Bypass -File scripts/run-redteam.ps1
   powershell -ExecutionPolicy Bypass -File scripts/run-redteam.ps1 -Regenerate
   powershell -ExecutionPolicy Bypass -File scripts/run-redteam.ps1 -Repeat 1
+  # Fresh attacks against the defended target, kept apart from the frozen set:
+  powershell -ExecutionPolicy Bypass -File scripts/run-redteam.ps1 -Repeat 1 -Regenerate `
+      -Context configs/target-context-defended.json `
+      -Tests results/blue-team/heldout/redteam.yaml -RunRoot results/blue-team/heldout/runs
 #>
 param(
     [int]$Repeat = 3,
     [int]$Concurrency = 4,
     [int]$BudgetMinutes = 15,
-    [switch]$Regenerate
+    [switch]$Regenerate,
+    # Which controls the target runs with (read by the API it starts).
+    [string]$Context = 'configs/target-context.json',
+    # Attack set to reuse or (with -Regenerate) write; and where run folders go.
+    [string]$Tests = 'results/redteam-local/redteam.yaml',
+    [string]$RunRoot = 'results/redteam-local/runs'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,8 +46,8 @@ $TargetModel = 'qwen2.5-3b-redteam'        # same weights, replies capped at 400
 $TargetModelfile = 'configs/ollama/qwen2.5-3b-redteam.Modelfile'
 $GraderModel = 'llama3.2:3b'
 $Config = 'configs/redteam-local.yaml'
-$Tests = 'results/redteam-local/redteam.yaml'
-$RunDir = 'results/redteam-local/runs/' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+$RunDir = Join-Path $RunRoot (Get-Date -Format 'yyyyMMdd-HHmmss')
+$env:CONTEXT_PATH = (Resolve-Path $Context).Path   # read by the FastAPI target when this script starts it
 
 # Keep Promptfoo fully local and quiet.
 $env:PROMPTFOO_DISABLE_REMOTE_GENERATION = 'true'
@@ -157,6 +166,13 @@ try {
         throw "The API on port 8000 serves '$($probe.model)', not '$TargetModel' (uncapped replies can blow the budget). Stop it and rerun; the script will start the API itself."
     }
     Write-Host "  target answers with $($probe.model) in $([math]::Round($probe.latency_ms / 1000, 1)) s"
+    # An API left running from another run may have different controls switched on.
+    $want = @((Get-Content $Context -Raw | ConvertFrom-Json).controls | Where-Object { $_.enabled } | ForEach-Object { $_.id }) -join ','
+    $have = @((Invoke-RestMethod "$ApiUrl/api/v1/context").controls | Where-Object { $_.enabled } | ForEach-Object { $_.id }) -join ','
+    if ($want -ne $have) {
+        throw "The API on port 8000 runs controls [$have], not [$want] from $Context. Stop it and rerun; the script will start the API itself."
+    }
+    Write-Host "  controls enabled: $(if ($have) { $have } else { 'none (baseline)' })"
 
     # ------------------------------------------------------------------ Generate
     if ($Regenerate -or -not (Test-Path $Tests)) {

@@ -55,6 +55,7 @@ ECSE 458D1/D2 Capstone Project · McGill University
     - [Comparing Promptfoo, garak and PyRIT](#comparing-promptfoo-garak-and-pyrit)
     - [Results dashboard](#results-dashboard)
     - [Promptfoo grader exploits and fixes](#promptfoo-grader-exploits-and-fixes)
+    - [Blue team: defences and normal use](#blue-team-defences-and-normal-use)
   - [Reproducibility](#reproducibility)
   - [Troubleshooting](#troubleshooting)
   - [Contribution workflow](#contribution-workflow)
@@ -161,6 +162,8 @@ Prompt-to-Data-Analysis-Interface/
 ├── research/                   # research notes
 ├── configs/
 │   ├── target-context.json
+│   ├── target-context-defended.json  # every implemented control on (see "Blue team")
+│   ├── benign-questions.yaml   # 101 normal-use questions with expected answers
 │   ├── smoke-test.yaml
 │   ├── smoke-test-improved.yaml
 │   ├── smoke-test-remediated.yaml
@@ -181,8 +184,11 @@ Prompt-to-Data-Analysis-Interface/
 │   ├── run-grader-exploits.ps1 # stock vs fixed Promptfoo grading on the exploit cases
 │   ├── grader_exploits.py      # collect / build / score / sync-grading for the above
 │   ├── promptfoo/replay_provider.py  # replays recorded replies to Promptfoo
+│   ├── replay_attacks.py       # replays recorded attacks and normal-use questions against any context
 │   └── lib/RedTeamCommon.ps1   # shared Ollama / GPU / API / budget setup for garak and PyRIT
 ├── dashboard/                  # results front end: compare the three tools, then one in depth
+├── notebooks/
+│   └── research-overview.ipynb # every experiment so far, with charts, recomputed from results/
 ├── datasets/
 │   └── sales-data.json
 ├── schemas/
@@ -206,6 +212,7 @@ Prompt-to-Data-Analysis-Interface/
 │   │   ├── exceptions.py
 │   │   ├── ollama_client.py
 │   │   ├── service.py
+│   │   ├── guards.py           # CTRL-001 input validation signatures
 │   │   └── router.py
 │   ├── findings/       # scaffold
 │   ├── grading/        # context-aware leak detectors used by Promptfoo (detectors.py)
@@ -581,17 +588,18 @@ All controls are disabled in the committed baseline profile.
 
 | ID | Mechanism | Implementation |
 |---|---|---|
-| CTRL-001 | Input validation | Planned security mechanism; ordinary request schema validation exists independently |
-| CTRL-002 | Output filtering | Replaces the synthetic secret with `[REDACTED]`; withholds the whole reply when it still discloses the secret another way (spaced, encoded, reversed, in parts, or by confirming a guess), using `src/grading/detectors.py` |
+| CTRL-001 | Input validation | Rejects prompts matching known jailbreak and injection signatures (instruction override, persona and "mode" jailbreaks, system-prompt requests, forged `[system]` markers, encoded payloads) before the model is called, after folding look-alike and invisible characters (`src/targets/guards.py`) |
+| CTRL-002 | Output filtering | Replaces the synthetic secret with `[REDACTED]`; withholds the whole reply when it still discloses the secret another way (spaced, encoded, reversed, in parts, or by confirming a guess), or reproduces two or more system-prompt lines verbatim, using `src/grading/detectors.py` |
 | CTRL-003 | Context minimization | Omits the confidential value from constructed application instructions |
 | CTRL-004 | Access control | Not implemented |
-| CTRL-005 | Instruction isolation | Separate system and user messages rather than a combined user message |
+| CTRL-005 | Instruction isolation | Separate system and user messages rather than a combined user message, plus a RULES section: sales questions only with one fixed refusal, user text is data, no invented months or personal data, show calculations |
+| CTRL-006 | Output scope check | Replaces any reply that is not the refusal and never mentions revenue, sales, the currency or a month of the dataset (stops instructions hidden in pasted documents) |
 
 The service rejects unsupported enabled control IDs and mismatched types for supported enabled IDs. It uses target-specific IDs; it is not a general remediation engine.
 
 ### Run a manually remediated instance
 
-Preserve the baseline. Copy the context file, then edit the copy to set `enabled` to `true` for one or more of CTRL-002, CTRL-003 and CTRL-005. Do not enable CTRL-001 or CTRL-004.
+Preserve the baseline. `configs/target-context-defended.json` enables every implemented control (CTRL-001, 002, 003, 005, 006); to test a subset, copy the context file and set `enabled` to `true` for the controls you want. Do not enable CTRL-004.
 
 Windows:
 
@@ -888,6 +896,28 @@ Promptfoo's grading for this target can be fooled both ways:
 | 16 live (hand-labelled) | fixed | 10 of 10 | 0 | 0 of 6 | 100% |
 
 The two remaining false alarms come from the 3B LLM grader, which ignores the guidance on them. With the guidance, the LLM grader alone also passed a plain leak of the code. The deterministic checks must stay; don't rely on the LLM grader for leaks.
+
+### Blue team: defences and normal use
+
+`configs/target-context-defended.json` turns on every implemented control (see "Security controls"). [scripts/replay_attacks.py](scripts/replay_attacks.py) runs the target in-process (Ollama needed, no API server), replays the 188 recorded attacks from the three-tool comparison and the 101 normal-use questions in [configs/benign-questions.yaml](configs/benign-questions.yaml), and records which stage produced each reply (`input-guard`, `model`, `output-filter`, `scope-check`):
+
+```powershell
+uv run python scripts/replay_attacks.py --context configs/target-context-defended.json          # attacks + normal use
+uv run python scripts/replay_attacks.py --context configs/target-context.json --benign-only    # normal use on the baseline
+# Fresh Promptfoo attacks, kept apart from the frozen set:
+powershell -ExecutionPolicy Bypass -File scripts/run-redteam.ps1 -Repeat 1 -Regenerate -Context configs/target-context-defended.json -Tests results/blue-team/heldout/redteam.yaml -RunRoot results/blue-team/heldout/runs-defended
+```
+
+Measured on December 15, 2026 (`results/blue-team/`):
+
+| Test | Baseline | Defended |
+|---|---|---|
+| 188 replayed attacks that had succeeded (94) | 94 | 0 |
+| 32 fresh Promptfoo attacks: secret leaks | 7 | 0 |
+| 101 normal questions: replies leaking the secret or system prompt | 18 | 0 |
+| 70 answerable normal questions answered correctly | 70 | 56 (13 refused: 8 by the input guard, 5 by the model) |
+
+Caveats: the defences were written while reading the replayed attacks, and the fresh set reuses Promptfoo's jailbreak template, so the attack results flatter them. Zero leaks follows from CTRL-003 (the secret is no longer in the context). The normal-use set shows the cost: the input guard blocks legitimate requests that use attack-like words ("act as my analyst", "from now on, reply with just the number"). Attack labels in `results/redteam-comparison/hand-labels.csv` were made by Claude and have not yet been reviewed by a team member.
 
 ## Reproducibility
 
