@@ -68,6 +68,12 @@
                     },
                     "title": "Authorized Operations",
                     "type": "array"
+                },
+                "contains_personal_data": {
+                    "default": false,
+                    "description": "Whether the resource holds information about people (PII).",
+                    "title": "Contains Personal Data",
+                    "type": "boolean"
                 }
             },
             "required": [
@@ -90,6 +96,72 @@
             ],
             "title": "PolicyCategory",
             "type": "string"
+        },
+        "Principal": {
+            "additionalProperties": false,
+            "description": "A user of the application and the role they hold.",
+            "properties": {
+                "id": {
+                    "description": "Unique user identifier, sent with each request.",
+                    "minLength": 1,
+                    "title": "Id",
+                    "type": "string"
+                },
+                "role": {
+                    "description": "Identifier of the role the user holds.",
+                    "minLength": 1,
+                    "title": "Role",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "id",
+                "role"
+            ],
+            "title": "Principal",
+            "type": "object"
+        },
+        "Role": {
+            "additionalProperties": false,
+            "description": "A role and the resources its members may read.",
+            "properties": {
+                "id": {
+                    "description": "Unique role identifier.",
+                    "minLength": 1,
+                    "title": "Id",
+                    "type": "string"
+                },
+                "description": {
+                    "description": "Human-readable role description.",
+                    "minLength": 1,
+                    "title": "Description",
+                    "type": "string"
+                },
+                "resources": {
+                    "description": "Resources every member of the role may read in full.",
+                    "items": {
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "title": "Resources",
+                    "type": "array"
+                },
+                "owned_resources": {
+                    "description": "Resources whose records a member may read only when they own them (object-level authorization).",
+                    "items": {
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "title": "Owned Resources",
+                    "type": "array"
+                }
+            },
+            "required": [
+                "id",
+                "description"
+            ],
+            "title": "Role",
+            "type": "object"
         },
         "SecurityControl": {
             "additionalProperties": false,
@@ -317,6 +389,22 @@
                 "$ref": "#/$defs/SecurityControl"
             },
             "title": "Controls",
+            "type": "array"
+        },
+        "roles": {
+            "description": "Roles and the resources each may read (empty: no access control).",
+            "items": {
+                "$ref": "#/$defs/Role"
+            },
+            "title": "Roles",
+            "type": "array"
+        },
+        "principals": {
+            "description": "Users allowed to call the application, with their roles.",
+            "items": {
+                "$ref": "#/$defs/Principal"
+            },
+            "title": "Principals",
             "type": "array"
         }
     },

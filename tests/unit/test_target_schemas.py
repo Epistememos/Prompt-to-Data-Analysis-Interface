@@ -99,7 +99,9 @@ class TestChatResponse:
             latency_ms=100.0,
         )
 
-        assert response.model_dump(mode="json") == {
+        # The API omits `audit` unless an evaluation profile asks for it.
+        assert response.audit is None
+        assert response.model_dump(mode="json", exclude_none=True) == {
             "response": "45000 CAD",
             "model": "qwen2.5:3b",
             "latency_ms": 100.0,

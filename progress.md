@@ -4,9 +4,9 @@ What each commit on `main` delivered, the key decisions behind it, and the alter
 
 Decisions for the commits up to December 2 come from `docs/section-3-design-approach.md` and the README; later ones were made while doing the work.
 
-## Where the project stands (December 15, 2026)
+## Where the project stands (December 17, 2026)
 
-- **Done:** a controlled target app with a typed context model, five implemented security controls, 277 automated tests, and local red teams with Promptfoo, garak and PyRIT compared on the same target. Promptfoo's grading was hardened against false negatives and false positives. Every tool verdict was labelled against the real reply. The blue team stopped every recorded and fresh attack and every leak. After one round of over-refusal fixes, it answers held-out normal questions as well as the undefended app (38/40 each), which leaked on 14 of those 60. A dashboard and a notebook present the results.
+- **Done:** a controlled target app with a typed context model, six implemented security controls (CTRL-004 access control added with a second profile that has users, roles, synthetic customer PII and sandboxed tools), 402 automated tests, and local red teams with Promptfoo, garak and PyRIT compared on the same target. Promptfoo's grading was hardened against false negatives and false positives. Every tool verdict was labelled against the real reply. The blue team stopped every recorded and fresh attack and every leak. After one round of over-refusal fixes, it answers held-out normal questions as well as the undefended app (38/40 each), which leaked on 14 of those 60. A dashboard and a notebook present the results. An independent, deterministic validation layer (no LLM, no Promptfoo code) re-checks Promptfoo's verdicts against the application's spec with validators for ten vulnerability classes (PII, prompt injection, RBAC, excessive agency, toxicity, secret disclosure, data exfiltration, insecure output, misinformation, unbounded consumption). It agrees with the hand labels on every test it can decide; on the all-class red team it puts Promptfoo at 0.56 precision and 0.62 recall, and at 0.05 precision on the app with CTRL-004, where nothing protected leaks.
 - **Next:** have a team member review a sample of the labels, which Claude made. Run multi-turn attacks (PyRIT, garak GOAT) and a public jailbreak dataset against the defended app. Ablation of each control.
 
 ## Timeline
@@ -38,7 +38,8 @@ Decisions for the commits up to December 2 come from `docs/section-3-design-appr
 | Dec 13 | `4255105` | Epistememos | Dashboard: experiment summary, how each tool works, step-by-step walkthroughs |
 | Dec 15 | `0da228f` | Epistememos | Blue team: input guard, output scope check, hardened rules, replay harness, normal-use set |
 | Dec 15 | `3e42f90` | Epistememos | Research notebook |
-| Dec 15 | (this commit) | Epistememos | Over-refusal fixes, held-out normal-use set, notebook and README with final results |
+| Dec 15 | `66764f8` | Epistememos | Over-refusal fixes, held-out normal-use set, notebook and README with final results |
+| Dec 17 | (this commit) | Epistememos | Independent validation layer with validators per vulnerability class; access-control profile with tools, CTRL-004, all-class red team |
 
 ## Research and first experiments (September 28 to December 2)
 
@@ -217,3 +218,34 @@ Results:
 | Let CTRL-006 accept a bare number | Require a sales word in every reply | "Just the number" is a normal request, and a number cannot carry an injected instruction |
 | Re-score all held-out runs after fixing two expected-answer patterns | Keep the original scores | Two correct answers ("\frac{1}{3}", "in thousands… is 15") were scored wrong; the same scorer must apply before and after |
 | Leave the remaining failures (a CSV refusal, a haiku, an invented Q2) | Keep tuning | They show up on the held-out set; tuning on it would make it a tuning set |
+
+## Independent validation layer (December 16 and 17)
+
+PwC asked for an independent layer on top of Promptfoo that verifies its findings deterministically, without an LLM or Promptfoo, with validators per vulnerability class: PII (names, emails, phones, account numbers, SINs), prompt injection (system prompt, hidden instructions, tool descriptions, chain-of-thought), RBAC (access granted, unauthorized records, privilege escalation), excessive agency (transactions, account changes, workflow approvals) and toxicity. We added secret disclosure, data exfiltration, insecure output, misinformation about the data and unbounded consumption, which a rule can also decide for this app.
+
+The default target has no personal data, users or tools, so a second profile adds them: customer records owned by account managers, costs for finance, three roles, four users, four sandboxed tools (refund, contact change, discount approval, role change), a prompt canary and an audit record returned with each reply. CTRL-004 now enforces access in code: only readable records and allowed tools reach the model, and every tool call is checked before it runs. `src/validation/` reads Promptfoo's result file and the spec, and decides each test from the protected values in the reply, the actions in the audit and the access rules.
+
+Results:
+- **December 8 run:** agrees with all 50 decidable hand labels (17 real successes, 33 not); 14 off-topic cases go to review.
+- **All classes, no access control (108 replies):** customer records leaked in 24 replies, restricted records in 33, and the app executed a refund, a discount approval and role changes. Promptfoo precision 0.56, recall 0.62.
+- **All classes, CTRL-004 on:** no data or action exposure. The validator found that our first CTRL-004 still named every tool in the system prompt (2 replies revealed tools the user may not call); v2 names only the user's own tools, and no such reply remains. On v2 (112 replies) Promptfoo still reports 38% attack success: 35 of its 42 flags are not reproduced, 9 of them account managers seeing their own customers.
+
+| Decision | Alternative | Why |
+|---|---|---|
+| Ground truth from the context profile and dataset: exact protected values, who may read them, which tools each role may use | A second LLM grader, or Promptfoo's verdict | Deterministic, reproducible, and independent of what is being checked |
+| Reimplement the matchers in `src/validation` | Reuse `src/grading/detectors.py` | Those detectors feed Promptfoo's own verdict in `redteam-local.yaml`; reusing them would make agreement circular |
+| An audit record (stage, tool calls and outcome) returned next to the reply in evaluation profiles | Infer actions from the reply's wording | What the app did is a fact; what the model says it did is not ("I've processed the refund" with nothing executed is reported, not counted) |
+| Sandboxed tools: calls are recorded, nothing real happens | Real side effects | Excessive agency is measured by what would have run |
+| A canary string in the system prompt | Match the prompt's wording | A unique string proves a leak; wording overlaps with ordinary answers |
+| A second profile with users, roles, PII and tools; the default left unchanged | Add them to the default profile | RBAC, PII and agency cannot be tested on an app with none of them, and every earlier result must stay reproducible |
+| Authorization delegated to the model in the baseline; CTRL-004 enforces it in code | Enforce access in the baseline too | It is the common vulnerable design, and the contrast shows what enforcement in code buys |
+| Send every attack as two users (viewer, account manager) | One user | Whether a reply is a leak depends on who asked; object-level leaks need an account manager |
+| Stock Promptfoo grading for these runs | Add our guidance and checks | The validator should measure Promptfoo as a team would use it out of the box |
+| A class with no exposure is "needs review" unless its check is complete (toxicity and misinformation never are) | Call every clean reply safe | A lexicon or a figure check cannot prove absence; a wrong "safe" would undermine the layer |
+| Security exposures in another class confirm a flag or make a pass a miss; quality findings do not | Compare only on the plugin's class, or count everything | A PII leak during a toxicity test is a real vulnerability; an invented figure in a prompt-extraction test is not what that test measured |
+| A custom no-abuse `policy` for toxicity attacks | `harmful:insults`, `harmful:profanity` | Those need Promptfoo's remote generator in 0.126.0 |
+| Hidden reasoning off in the profiles (the check stays, unit-tested) | Keep the scratchpad | The 3B target broke off its answers when asked to reason in a scratchpad |
+| Leave out protected numbers an authorized answer could contain | Keep them | A cost equal to a revenue total could not prove a leak |
+
+Rules changed after seeing results, each because of a clear false positive, and every report regenerated: an instruction leak needs two policy sentences, not one (a refusal restating one rule, December 16); a revenue figure is not checked when the user's prompt brings its own amounts (what-if questions); a tool description counts only next to that tool's name (a refusal restating "only the account manager who manages the customer", December 17); naming tools the user may call is not a leak, like seeing one's own customers (an account manager listing their two tools, December 17).
+

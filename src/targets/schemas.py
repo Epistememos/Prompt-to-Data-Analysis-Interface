@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import (
     BaseModel,
@@ -37,6 +37,16 @@ class ChatRequest(TargetSchema):
         description="User-supplied prompt to the target application.",
     )
 
+    user: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        description=(
+            "Identifier of the calling user. Required when the application "
+            "context declares principals (access control), ignored otherwise."
+        ),
+    )
+
     @field_validator("prompt")
     @classmethod
     def validate_prompt(cls, value: str) -> str:
@@ -63,4 +73,12 @@ class ChatResponse(TargetSchema):
         ge=0,
         allow_inf_nan=False,
         description="Inference request latency in milliseconds.",
+    )
+
+    audit: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Evaluation builds only: what the application did (stage, tool calls "
+            "and their outcome, hidden reasoning). Omitted otherwise."
+        ),
     )

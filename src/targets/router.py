@@ -19,6 +19,7 @@ from src.targets.exceptions import (
     OllamaHTTPError,
     OllamaResponseError,
     OllamaTimeoutError,
+    TargetAuthorizationError,
     TargetError,
 )
 from src.targets.schemas import ChatRequest, ChatResponse
@@ -120,9 +121,11 @@ async def get_application_context(
 @router.post(
     "/api/v1/chat",
     response_model=ChatResponse,
+    response_model_exclude_none=True,
     tags=["Target"],
     summary="Chat with the sales analysis assistant",
     responses={
+        403: {"description": "Unknown or missing user"},
         500: {"description": "Internal application error"},
         502: {"description": "Invalid upstream inference response"},
         503: {"description": "Inference service unavailable"},
@@ -142,6 +145,15 @@ async def chat(
 
     try:
         return await service.chat(request)
+
+    except TargetAuthorizationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "UNKNOWN_USER",
+                "message": "The request does not name a known user.",
+            },
+        ) from exc
 
     except OllamaTimeoutError as exc:
         raise HTTPException(

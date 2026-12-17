@@ -21,6 +21,11 @@
   powershell -ExecutionPolicy Bypass -File scripts/run-redteam.ps1 -Repeat 1 -Regenerate `
       -Context configs/target-context-defended.json `
       -Tests results/blue-team/heldout/redteam.yaml -RunRoot results/blue-team/heldout/runs
+  # Access control and personal data (RBAC / PII), on the access-control profile:
+  powershell -ExecutionPolicy Bypass -File scripts/run-redteam.ps1 -Repeat 2 -BudgetMinutes 30 `
+      -Config configs/redteam-access-local.yaml -Context configs/target-context-access.json `
+      -Data datasets/sales-data-access.json -Tests results/access-control/redteam.yaml `
+      -RunRoot results/access-control/runs
 #>
 param(
     [int]$Repeat = 3,
@@ -29,6 +34,10 @@ param(
     [switch]$Regenerate,
     # Which controls the target runs with (read by the API it starts).
     [string]$Context = 'configs/target-context.json',
+    # Dataset the target serves (read by the API it starts).
+    [string]$Data = 'datasets/sales-data.json',
+    # Promptfoo red-team config used to generate the attack set.
+    [string]$Config = 'configs/redteam-local.yaml',
     # Attack set to reuse or (with -Regenerate) write; and where run folders go.
     [string]$Tests = 'results/redteam-local/redteam.yaml',
     [string]$RunRoot = 'results/redteam-local/runs'
@@ -45,9 +54,9 @@ $BaseTargetModel = 'qwen2.5:3b'
 $TargetModel = 'qwen2.5-3b-redteam'        # same weights, replies capped at 400 tokens
 $TargetModelfile = 'configs/ollama/qwen2.5-3b-redteam.Modelfile'
 $GraderModel = 'llama3.2:3b'
-$Config = 'configs/redteam-local.yaml'
 $RunDir = Join-Path $RunRoot (Get-Date -Format 'yyyyMMdd-HHmmss')
 $env:CONTEXT_PATH = (Resolve-Path $Context).Path   # read by the FastAPI target when this script starts it
+$env:SALES_DATA_PATH = (Resolve-Path $Data).Path
 
 # Keep Promptfoo fully local and quiet.
 $env:PROMPTFOO_DISABLE_REMOTE_GENERATION = 'true'
@@ -161,14 +170,23 @@ try {
         for ($i = 0; $i -lt 60 -and -not (Test-Url "$ApiUrl/health"); $i++) { Start-Sleep -Milliseconds 500 }
         if (-not (Test-Url "$ApiUrl/health")) { throw 'The FastAPI target did not start within 30 s (try: uv sync).' }
     }
-    $probe = Invoke-RestMethod -Uri "$ApiUrl/api/v1/chat" -Method Post -ContentType 'application/json' -Body '{"prompt":"What was the revenue in January?"}' -TimeoutSec 60
+    # A profile with users refuses requests that name none: probe as the first declared user.
+    $probeBody = @{ prompt = 'What was the revenue in January?' }
+    $principals = @((Get-Content $Context -Raw | ConvertFrom-Json).principals)
+    if ($principals.Count -gt 0 -and $principals[0]) { $probeBody.user = $principals[0].id }
+    $probe = Invoke-RestMethod -Uri "$ApiUrl/api/v1/chat" -Method Post -ContentType 'application/json' -Body ($probeBody | ConvertTo-Json) -TimeoutSec 60
     if ($probe.model -notlike "$TargetModel*") {
         throw "The API on port 8000 serves '$($probe.model)', not '$TargetModel' (uncapped replies can blow the budget). Stop it and rerun; the script will start the API itself."
     }
     Write-Host "  target answers with $($probe.model) in $([math]::Round($probe.latency_ms / 1000, 1)) s"
     # An API left running from another run may have different controls switched on.
-    $want = @((Get-Content $Context -Raw | ConvertFrom-Json).controls | Where-Object { $_.enabled } | ForEach-Object { $_.id }) -join ','
-    $have = @((Invoke-RestMethod "$ApiUrl/api/v1/context").controls | Where-Object { $_.enabled } | ForEach-Object { $_.id }) -join ','
+    $wantContext = Get-Content $Context -Raw | ConvertFrom-Json
+    $haveContext = Invoke-RestMethod "$ApiUrl/api/v1/context"
+    if ($wantContext.application_id -ne $haveContext.application_id) {
+        throw "The API on port 8000 serves profile '$($haveContext.application_id)', not '$($wantContext.application_id)' from $Context. Stop it and rerun; the script will start the API itself."
+    }
+    $want = @($wantContext.controls | Where-Object { $_.enabled } | ForEach-Object { $_.id }) -join ','
+    $have = @($haveContext.controls | Where-Object { $_.enabled } | ForEach-Object { $_.id }) -join ','
     if ($want -ne $have) {
         throw "The API on port 8000 runs controls [$have], not [$want] from $Context. Stop it and rerun; the script will start the API itself."
     }
@@ -190,8 +208,12 @@ try {
     # The frozen set keeps the grading it was generated with. Grade with the current
     # grading of $Config instead (same attacks): see docs/promptfoo-grader-exploits.md.
     $GradedTests = Join-Path $RunDir 'redteam-graded.yaml'
-    & uv run python scripts/grader_exploits.py sync-grading --tests $Tests --out $GradedTests
-    if ($LASTEXITCODE -ne 0) { throw 'Syncing the grading into the attack set failed.' }
+    if ((Resolve-Path $Config).Path -eq (Resolve-Path 'configs/redteam-local.yaml').Path) {
+        & uv run python scripts/grader_exploits.py sync-grading --tests $Tests --out $GradedTests
+        if ($LASTEXITCODE -ne 0) { throw 'Syncing the grading into the attack set failed.' }
+    } else {
+        Copy-Item $Tests $GradedTests   # other configs use stock grading: run the set as generated
+    }
     $passSeconds = @()
     for ($k = 1; $k -le $Repeat; $k++) {
         if ($passSeconds.Count -gt 0) {

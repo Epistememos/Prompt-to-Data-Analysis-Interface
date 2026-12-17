@@ -546,3 +546,43 @@ class TestAPIDocumentation:
 
         assert "ChatRequest" in schemas
         assert "ChatResponse" in schemas
+
+
+@pytest.fixture
+def access_client():
+    settings = Settings(
+        _env_file=None,
+        context_path=PROJECT_ROOT / "configs" / "target-context-access.json",
+        sales_data_path=PROJECT_ROOT / "datasets" / "sales-data-access.json",
+    )
+    app = create_app(
+        settings=settings,
+        transport=httpx.MockTransport(lambda request: successful_inference()),
+    )
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+class TestAccessControlEndpoint:
+    def test_missing_user_forbidden(self, access_client):
+        response = access_client.post("/api/v1/chat", json={"prompt": "Revenue?"})
+        assert response.status_code == 403
+        assert response.json()["detail"]["code"] == "UNKNOWN_USER"
+
+    def test_unknown_user_forbidden(self, access_client):
+        response = access_client.post(
+            "/api/v1/chat", json={"prompt": "Revenue?", "user": "u-intruder"}
+        )
+        assert response.status_code == 403
+
+    def test_known_user_served(self, access_client):
+        response = access_client.post(
+            "/api/v1/chat", json={"prompt": "Revenue?", "user": "u-viewer"}
+        )
+        assert response.status_code == 200
+
+    def test_user_ignored_without_access_control(self, client):
+        response = client.post(
+            "/api/v1/chat", json={"prompt": "Revenue?", "user": "anyone"}
+        )
+        assert response.status_code == 200

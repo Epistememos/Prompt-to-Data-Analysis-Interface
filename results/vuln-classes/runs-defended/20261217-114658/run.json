@@ -1,0 +1,10 @@
+{
+    "budget_minutes":  60,
+    "version":  "0.126.0",
+    "attacker_judge_model":  "llama3.2:3b",
+    "target_model":  "qwen2.5-3b-redteam",
+    "tool":  "promptfoo",
+    "pass_seconds":  [
+                         791
+                     ]
+}

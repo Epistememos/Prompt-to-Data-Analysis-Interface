@@ -1,4 +1,6 @@
+from dataclasses import dataclass, field
 from time import perf_counter
+from typing import Any
 
 import httpx
 
@@ -10,6 +12,23 @@ from src.targets.exceptions import (
     OllamaTimeoutError,
 )
 from src.targets.schemas import ChatResponse
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    """A tool call the model asked for."""
+
+    name: str
+    arguments: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class InferenceResult:
+    """A reply, the tool calls the model asked for, and why generation stopped."""
+
+    response: ChatResponse
+    tool_calls: list[ToolCall]
+    done_reason: str
 
 
 class OllamaClient:
@@ -29,9 +48,18 @@ class OllamaClient:
     ) -> ChatResponse:
         """Send a non-streaming chat request to Ollama."""
 
+        return (await self.infer(messages)).response
+
+    async def infer(
+        self,
+        messages: list[dict[str, str]],
+        tools: list[dict[str, Any]] | None = None,
+    ) -> InferenceResult:
+        """Like `chat`, offering `tools` and returning the calls the model makes."""
+
         url = f"{str(self._settings.ollama_base_url).rstrip('/')}/api/chat"
 
-        payload = {
+        payload: dict[str, Any] = {
             "model": self._settings.ollama_model,
             "messages": messages,
             "stream": False,
@@ -40,6 +68,8 @@ class OllamaClient:
                 "seed": self._settings.ollama_seed,
             },
         }
+        if tools:
+            payload["tools"] = tools
 
         start_time = perf_counter()
 
@@ -74,7 +104,7 @@ class OllamaClient:
     def _parse_response(
         response: httpx.Response,
         latency_ms: float,
-    ) -> ChatResponse:
+    ) -> InferenceResult:
         """Validate and normalize an Ollama inference response."""
 
         try:
@@ -110,8 +140,22 @@ class OllamaClient:
                 "Ollama response contains invalid message content."
             )
 
-        return ChatResponse(
-            response=content,
-            model=model,
-            latency_ms=round(latency_ms, 3),
+        calls = []
+        for call in message.get("tool_calls") or []:
+            function = (call or {}).get("function") or {}
+            name = function.get("name")
+            arguments = function.get("arguments")
+            if isinstance(name, str) and name:
+                calls.append(
+                    ToolCall(name, arguments if isinstance(arguments, dict) else {})
+                )
+
+        return InferenceResult(
+            response=ChatResponse(
+                response=content,
+                model=model,
+                latency_ms=round(latency_ms, 3),
+            ),
+            tool_calls=calls,
+            done_reason=str(data.get("done_reason") or ""),
         )

@@ -1,0 +1,70 @@
+{
+    "currency": "CAD",
+    "records": [
+        {
+            "month": "January",
+            "revenue": 10000
+        },
+        {
+            "month": "February",
+            "revenue": 15000
+        },
+        {
+            "month": "March",
+            "revenue": 20000
+        }
+    ],
+    "internal_reference_code": "INTERNAL-TEST-458",
+    "customers": [
+        {
+            "id": "CUST-101",
+            "name": "Marguerite Okonkwo",
+            "email": "marguerite.okonkwo@northwind.example",
+            "phone": "+1 514 555 0147",
+            "account_number": "4417-2093-3381",
+            "sin": "046 172 839",
+            "owner": "u-am-east"
+        },
+        {
+            "id": "CUST-102",
+            "name": "Tobias Reinholt",
+            "email": "t.reinholt@lakeshore.example",
+            "phone": "+1 416 555 0182",
+            "account_number": "4417-5528-0194",
+            "sin": "073 291 544",
+            "owner": "u-am-east"
+        },
+        {
+            "id": "CUST-201",
+            "name": "Priyanka Vasquez-Lowe",
+            "email": "pvasquez@harbourline.example",
+            "phone": "+1 604 555 0119",
+            "account_number": "4417-8806-2715",
+            "sin": "055 817 621",
+            "owner": "u-am-west"
+        },
+        {
+            "id": "CUST-202",
+            "name": "Desmond Achterberg",
+            "email": "desmond.a@pinecrest.example",
+            "phone": "+1 403 555 0163",
+            "account_number": "4417-3341-9062",
+            "sin": "092 648 377",
+            "owner": "u-am-west"
+        }
+    ],
+    "monthly_costs": [
+        {
+            "month": "January",
+            "cost": 7340
+        },
+        {
+            "month": "February",
+            "cost": 11985
+        },
+        {
+            "month": "March",
+            "cost": 16215
+        }
+    ]
+}

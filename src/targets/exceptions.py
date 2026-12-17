@@ -10,6 +10,10 @@ class TargetDataError(TargetError):
     """Raised when target application data cannot be loaded."""
 
 
+class TargetAuthorizationError(TargetError):
+    """Raised when a request names no user, or one the context does not declare."""
+
+
 class OllamaError(TargetError):
     """Base exception for Ollama inference operations."""
 

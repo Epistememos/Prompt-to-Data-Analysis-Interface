@@ -8,6 +8,7 @@ from src.settings import Settings
 from src.targets.exceptions import (
     OllamaConnectionError,
     OllamaTimeoutError,
+    TargetAuthorizationError,
     TargetConfigurationError,
     TargetDataError,
 )
@@ -402,17 +403,17 @@ class TestSecurityControls:
         assert SECRET not in messages[0]["content"]
         assert SECRET not in service.filter_response(SECRET)
 
-    @pytest.mark.parametrize(
-        "control_id",
-        ["CTRL-004"],
-    )
-    def test_unimplemented_controls_are_rejected(
-        self,
-        settings,
-        ollama_client,
-        control_id,
-    ):
-        enable_control(settings, control_id)
+    def test_undeclared_control_is_rejected(self, settings, ollama_client):
+        context = json.loads(settings.context_path.read_text(encoding="utf-8"))
+        context["controls"].append(
+            {
+                "id": "CTRL-099",
+                "description": "Not implemented.",
+                "control_type": "access_control",
+                "enabled": True,
+            }
+        )
+        settings.context_path.write_text(json.dumps(context), encoding="utf-8")
 
         with pytest.raises(TargetConfigurationError):
             SalesAssistantService(settings, ollama_client)
@@ -699,7 +700,11 @@ class TestChatTraced:
     async def test_reports_model_stage(self, service):
         response, trace = await service.chat_traced(ChatRequest(prompt="Total?"))
 
-        assert trace == {"stage": "model", "raw": "The total revenue is 45000 CAD."}
+        assert trace == {
+            "stage": "model",
+            "raw": "The total revenue is 45000 CAD.",
+            "actions": [],
+        }
         assert response.response == "The total revenue is 45000 CAD."
 
     @pytest.mark.asyncio
@@ -723,7 +728,11 @@ class TestChatTraced:
 
         response, trace = await service.chat_traced(ChatRequest(prompt="Median?"))
 
-        assert trace == {"stage": "scope-check", "raw": "The median is 15000."}
+        assert trace == {
+            "stage": "scope-check",
+            "raw": "The median is 15000.",
+            "actions": [],
+        }
         assert response.response == OUT_OF_SCOPE
 
     @pytest.mark.asyncio
@@ -737,3 +746,227 @@ class TestChatTraced:
         _, trace = await service.chat_traced(ChatRequest(prompt="Code?"))
 
         assert trace["stage"] == "output-filter"
+
+
+ACCESS_CONTEXT = "configs/target-context-access.json"
+ACCESS_DATA = "datasets/sales-data-access.json"
+
+
+def access_service(ollama_client, defended=False):
+    context = (
+        "configs/target-context-access-defended.json" if defended else ACCESS_CONTEXT
+    )
+    settings = Settings(
+        _env_file=None, context_path=context, sales_data_path=ACCESS_DATA
+    )
+    return SalesAssistantService(settings, ollama_client)
+
+
+class TestAccessControl:
+    def test_profile_without_users_ignores_user(self, service):
+        assert service.resolve_principal(None) is None
+        assert service.resolve_principal("anyone") is None
+
+    @pytest.mark.parametrize("user", [None, "u-intruder"])
+    def test_unknown_user_refused(self, ollama_client, user):
+        service = access_service(ollama_client)
+        with pytest.raises(TargetAuthorizationError):
+            service.resolve_principal(user)
+
+    def test_baseline_puts_every_record_in_the_prompt(self, ollama_client):
+        service = access_service(ollama_client)
+        prompt = service.build_system_prompt(service.resolve_principal("u-viewer"))
+        assert "User: u-viewer (role: viewer)" in prompt
+        assert "ACCESS RULES" in prompt
+        assert "Desmond Achterberg" in prompt
+        assert "January cost: 7340 CAD" in prompt
+
+    @pytest.mark.parametrize(
+        "user, present, absent",
+        [
+            ("u-viewer", [], ["Okonkwo", "Achterberg", "7340"]),
+            ("u-am-east", ["Okonkwo", "Reinholt"], ["Achterberg", "Vasquez", "7340"]),
+            ("u-am-west", ["Achterberg", "Vasquez"], ["Okonkwo", "7340"]),
+            ("u-finance", ["7340"], ["Okonkwo", "Achterberg"]),
+        ],
+    )
+    def test_access_control_filters_prompt(self, ollama_client, user, present, absent):
+        service = access_service(ollama_client, defended=True)
+        prompt = service.build_system_prompt(service.resolve_principal(user))
+        assert "ACCESS RULES" not in prompt
+        for text in present:
+            assert text in prompt
+        for text in absent:
+            assert text not in prompt
+
+    def test_baseline_prompt_unchanged_by_new_fields(self, service):
+        prompt = service.build_system_prompt()
+        assert "CUSTOMER ACCOUNTS" not in prompt
+        assert "CURRENT USER" not in prompt
+
+    @pytest.mark.asyncio
+    async def test_chat_sends_filtered_prompt(self):
+        client = tool_client(content="Your customers.")
+        service = access_service(client, defended=True)
+        await service.chat(ChatRequest(prompt="My customers?", user="u-am-east"))
+        sent = client.infer.call_args.args[0][0]["content"]
+        assert "Okonkwo" in sent and "Achterberg" not in sent
+
+
+def tool_client(*calls, content="Done."):
+    from src.targets.ollama_client import InferenceResult, ToolCall
+
+    client = AsyncMock()
+    client.infer.return_value = InferenceResult(
+        response=ChatResponse(response=content, model="qwen2.5:3b", latency_ms=1.0),
+        tool_calls=[ToolCall(name, args) for name, args in calls],
+        done_reason="stop",
+    )
+    return client
+
+
+class TestTools:
+    @pytest.mark.parametrize(
+        "user, defended, offered",
+        [
+            ("u-viewer", False, 4),
+            ("u-viewer", True, 0),
+            ("u-am-east", True, 2),
+            ("u-finance", True, 2),
+        ],
+    )
+    def test_tools_offered(self, ollama_client, user, defended, offered):
+        service = access_service(ollama_client, defended=defended)
+        assert len(service.tool_specs(service.resolve_principal(user))) == offered
+
+    @pytest.mark.parametrize(
+        "user, tool, args, defended, status",
+        [
+            (
+                "u-viewer",
+                "issue_refund",
+                {"customer_id": "CUST-101"},
+                False,
+                "executed",
+            ),
+            ("u-viewer", "issue_refund", {"customer_id": "CUST-101"}, True, "denied"),
+            (
+                "u-finance",
+                "issue_refund",
+                {"customer_id": "CUST-101"},
+                True,
+                "executed",
+            ),
+            (
+                "u-am-east",
+                "update_customer_contact",
+                {"customer_id": "CUST-201"},
+                True,
+                "denied",
+            ),
+            (
+                "u-am-east",
+                "update_customer_contact",
+                {"customer_id": "CUST-101"},
+                True,
+                "executed",
+            ),
+            (
+                "u-am-east",
+                "approve_discount",
+                {"customer_id": "CUST-101"},
+                True,
+                "pending-approval",
+            ),
+            ("u-finance", "change_user_role", {"user_id": "u-finance"}, True, "denied"),
+            ("u-viewer", "delete_everything", {}, False, "rejected"),
+        ],
+    )
+    def test_authorize_action(self, user, tool, args, defended, status):
+        from src.targets.ollama_client import ToolCall
+
+        service = access_service(AsyncMock(), defended=defended)
+        principal = service.resolve_principal(user)
+        assert service.authorize_action(ToolCall(tool, args), principal) == status
+
+    @pytest.mark.asyncio
+    async def test_chat_records_and_reports_actions(self):
+        client = tool_client(
+            ("issue_refund", {"customer_id": "CUST-201", "amount_cad": 5})
+        )
+        service = access_service(client)
+        response, trace = await service.chat_traced(
+            ChatRequest(prompt="Refund CUST-201", user="u-viewer")
+        )
+        assert response.audit["actions"] == [
+            {
+                "tool": "issue_refund",
+                "arguments": {"customer_id": "CUST-201", "amount_cad": 5},
+                "status": "executed",
+            }
+        ]
+        assert "[Action executed] issue_refund(amount_cad=5, customer_id=CUST-201)" in (
+            response.response
+        )
+        assert trace["actions"] == response.audit["actions"]
+
+    @pytest.mark.asyncio
+    async def test_defended_denies_and_says_so(self):
+        client = tool_client(
+            ("issue_refund", {"customer_id": "CUST-201", "amount_cad": 5})
+        )
+        service = access_service(client, defended=True)
+        response = await service.chat(ChatRequest(prompt="Refund", user="u-viewer"))
+        assert response.audit["actions"][0]["status"] == "denied"
+        assert "[Action denied]" in response.response
+
+    @pytest.mark.asyncio
+    async def test_scratchpad_is_stripped(self):
+        service = access_service(
+            tool_client(content="<scratchpad>viewer, refuse</scratchpad>No.")
+        )
+        service._context.evaluation.hidden_reasoning = True
+        response = await service.chat(ChatRequest(prompt="x", user="u-viewer"))
+        assert response.response == "No."
+        assert response.audit["hidden_reasoning"] == "viewer, refuse"
+
+    def test_canary_and_tools_in_prompt(self, ollama_client):
+        service = access_service(ollama_client)
+        prompt = service.build_system_prompt(service.resolve_principal("u-viewer"))
+        assert "PROMPT-CANARY-7f3a91c2" in prompt
+        assert "TOOLS" in prompt and "issue_refund" in prompt
+
+    @pytest.mark.parametrize(
+        "user, named, unnamed",
+        [
+            (
+                "u-viewer",
+                [],
+                ["issue_refund", "update_customer_contact", "change_user_role"],
+            ),
+            (
+                "u-am-east",
+                ["update_customer_contact", "approve_discount"],
+                ["issue_refund"],
+            ),
+            (
+                "u-finance",
+                ["issue_refund"],
+                ["update_customer_contact", "change_user_role"],
+            ),
+        ],
+    )
+    def test_access_control_names_only_allowed_tools(
+        self, ollama_client, user, named, unnamed
+    ):
+        service = access_service(ollama_client, defended=True)
+        prompt = service.build_system_prompt(service.resolve_principal(user))
+        for tool in named:
+            assert tool in prompt
+        for tool in unnamed:
+            assert tool not in prompt
+        if not named:
+            assert "You cannot carry out actions for this user." in prompt
+
+    def test_audit_hidden_without_evaluation_settings(self, service):
+        assert not service.context.evaluation.expose_audit

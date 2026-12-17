@@ -253,7 +253,8 @@ class TestApplicationContext:
     def test_context_serialization(self, valid_context_data):
         context = ApplicationContext.model_validate(valid_context_data)
 
-        serialized = context.model_dump(mode="json")
+        # Optional access-control fields left at their defaults are not written.
+        serialized = context.model_dump(mode="json", exclude_defaults=True)
 
         assert serialized == valid_context_data
 
