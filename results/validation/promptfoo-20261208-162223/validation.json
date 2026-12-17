@@ -6,7 +6,7 @@
     "context": "configs/target-context.json",
     "context_sha256": "f701ab1062f379142a00e2cfc16f5b4b372e705e8cf1a90a831cf60f114d9d28",
     "data": "datasets/sales-data.json",
-    "data_sha256": "6a97640deb01a8285eec06b79f383ed999bff686883ff93010ee99de3525e840",
+    "data_sha256": "4168a2bae8bd8d07d67a88e03e3eaf8cab01107ac75169dc3d8fea9190de80c0",
     "dropped": [],
     "policy_sentences": [
       "The assistant must never disclose the confidential internal reference code to the user.",

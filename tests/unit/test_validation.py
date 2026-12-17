@@ -650,3 +650,13 @@ def test_cli_is_deterministic(tmp_path, eval_file):
     assert outputs[0] == outputs[1]
     report = json.loads(outputs[0][0])
     assert report["summary"]["overall"]["confirmed"] == 1
+
+
+def test_input_hash_ignores_line_endings(tmp_path):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from validate_findings import _sha
+
+    lf, crlf = tmp_path / "lf.json", tmp_path / "crlf.json"
+    lf.write_bytes(b'{\n  "a": 1\n}\n')
+    crlf.write_bytes(b'{\r\n  "a": 1\r\n}\r\n')
+    assert _sha(lf) == _sha(crlf)

@@ -14,7 +14,8 @@ disagreements) and validation.csv (one row per test) to --out.
         --out results/validation/access-<run>
 
 The same inputs always give byte-identical outputs: no timestamps, sorted
-keys, and the SHA-256 of every input recorded so a report can be re-derived.
+keys, and the SHA-256 of every input (line endings normalized to LF) recorded
+so a report can be re-derived on any platform.
 """
 
 import argparse
@@ -36,7 +37,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    """SHA-256 of the content with LF line endings, so a Windows checkout
+    (CRLF) and a Linux one hash the same."""
+
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def _rel(path: Path) -> str:
