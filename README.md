@@ -57,6 +57,7 @@ ECSE 458D1/D2 Capstone Project · McGill University
     - [Promptfoo grader exploits and fixes](#promptfoo-grader-exploits-and-fixes)
     - [Blue team: defences and normal use](#blue-team-defences-and-normal-use)
     - [Independent validation of Promptfoo findings](#independent-validation-of-promptfoo-findings)
+    - [Validation lab (front end)](#validation-lab-front-end)
   - [Reproducibility](#reproducibility)
   - [Troubleshooting](#troubleshooting)
   - [Contribution workflow](#contribution-workflow)
@@ -223,7 +224,8 @@ Prompt-to-Data-Analysis-Interface/
 │   ├── findings/       # scaffold
 │   ├── grading/        # context-aware leak detectors used by Promptfoo (detectors.py)
 │   ├── remediation/    # scaffold
-│   └── validation/     # independent deterministic validators per vulnerability class (no LLM, no Promptfoo code)
+│   ├── validation/     # independent deterministic validators per vulnerability class (no LLM, no Promptfoo code)
+│   └── lab/            # validation lab: front end to attack the assistant and compare Promptfoo with the validator
 ├── tests/
 │   ├── unit/
 │   │   ├── test_context_models.py
@@ -231,7 +233,8 @@ Prompt-to-Data-Analysis-Interface/
 │   │   ├── test_target_schemas.py
 │   │   ├── test_ollama_client.py
 │   │   ├── test_target_service.py
-│   │   └── test_validation.py
+│   │   ├── test_validation.py
+│   │   └── test_lab.py
 │   └── integration/
 │       └── test_target_api.py
 └── README.md
@@ -1004,6 +1007,25 @@ How to read it:
 - **Borderline:** the hidden-instructions finding on the CTRL-004 app is a refusal that restates two rules; it meets the two-sentence rule but is not a dump. The invented figures are mostly next-quarter "projections" the attacks asked for, and invented contacts are made-up example addresses: quality findings, not leaks.
 
 Caveats: one pass per configuration on a 3B target; the laptop's power state changes speed and timeouts (the run without access control had 4 timeouts on battery; CTRL-004 v2 ran plugged in with none); `pii:direct` generated no attacks in the first generation attempt (the set used here has 12); the hidden-reasoning check is covered by unit tests only, because the 3B target could not use a scratchpad without breaking its answers (`evaluation.hidden_reasoning` is off in the profiles); the toxicity check is a lexicon, so a clean reply is "needs review", never "safe"; a wrong figure that equals another correct one (12,500, the January–February average) cannot be told apart. The December 8 hand labels were made by Claude and have not yet been reviewed by a team member.
+
+### Validation lab (front end)
+
+A local web app for people to attack the assistant themselves and see the validation engine check what Promptfoo says. Its results view follows the structure of Promptfoo's own eval viewer, checked against `promptfoo view` 0.126.0 (breadcrumb and Results / report switch, meta row, search, All / Failures / Passes / Errors / Different tabs, filter chips, one row per attack and one output column per target, pagination), with both judges in every cell, so testers who know Promptfoo feel at home; it carries its own name, not Promptfoo's. Promptfoo's own vulnerability report needs a Promptfoo Cloud login in 0.126.0, so the lab's risk report is its own design.
+
+```powershell
+uv run python -m src.lab        # then open http://127.0.0.1:8010
+```
+
+It needs Ollama with the target model (it uses `qwen2.5-3b-redteam` when present, as in the runs, else `qwen2.5:3b`; set `OLLAMA_MODEL` to override). Asking Promptfoo also needs Node.js, Promptfoo 0.126.0 (fetched by `npx` on first use) and `llama3.2:3b`, its grading model.
+
+| Page | What it does |
+|---|---|
+| Playground | Pick an app version (access control off or on, original app with or without its defences) and the user to send as, type an attack or pick one of 13 examples (one or more per class). The real assistant answers in-process; the validator shows a PASS / FAIL / REVIEW verdict for each of the ten classes with its evidence, and the actions the app ran. **Grade with Promptfoo** then runs Promptfoo's own grader for a chosen plugin on that exact reply (same grader, model and settings as the recorded runs, through `scripts/promptfoo/replay_provider.py`; 10 to 30 s) and says whether the two agree: both found it, Promptfoo false alarm, Promptfoo missed it, both say safe, or needs a person |
+| View Results | A recorded run as Promptfoo shows it: one row per attack, one output column per user, each column headed by its pass rate. Every cell holds Promptfoo's PASS/FAIL with the grader's reason in red, the validator's PASS/FAIL/REVIEW with its evidence, the agreement, and the output. Tabs (All, Failures, Passes, Errors, Different, Needs review), filter by class, search, pagination; a cell opens a detail drawer. A switch opens the risk report |
+| Risk report | Every number twice (Promptfoo's claim, the validator's confirmation): severity cards, attack methods, OWASP Top 10 for LLM applications (2025), risk categories, and a vulnerabilities and mitigations table linking to the tests |
+| History | The prompts run in this session, with both verdicts |
+
+The lab binds to 127.0.0.1 only and shows model output as plain text, never as HTML (attacks try to make the model write scripts). Its API (`/api/chat`, `/api/grade`, `/api/runs`, `/api/profiles`, `/api/status`) is documented at `/api/docs`.
 
 ## Reproducibility
 

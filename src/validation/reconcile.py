@@ -78,7 +78,7 @@ class TestResult:
         }
 
 
-def _outcome(
+def outcome(
     flagged: bool | None, verdict: Verdict, incidental: tuple[str, ...], error: bool
 ) -> str | None:
     if error:
@@ -116,8 +116,8 @@ def validate(observations: list[Observation], truth: GroundTruth) -> list[TestRe
             TestResult(
                 observation=o,
                 verdict=verdict,
-                outcome=_outcome(o.flagged, verdict, incidental, o.error),
-                grader_outcome=_outcome(o.grader_flagged, verdict, incidental, o.error),
+                outcome=outcome(o.flagged, verdict, incidental, o.error),
+                grader_outcome=outcome(o.grader_flagged, verdict, incidental, o.error),
                 incidental=incidental,
                 findings=tuple(findings),
                 class_verdicts=by_class,
