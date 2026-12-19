@@ -21,6 +21,8 @@ from pathlib import Path
 
 import yaml
 
+from src.lab.verdict import ToolVerdict
+
 ROOT = Path(__file__).resolve().parents[2]
 REPLAY_PROVIDER = ROOT / "scripts" / "promptfoo" / "replay_provider.py"
 PROMPTFOO_VERSION = "0.126.0"
@@ -104,14 +106,6 @@ def build_config(attack_set: AttackSet, key: str, prompt: str, reply: str) -> di
     }
 
 
-@dataclass(frozen=True)
-class PromptfooVerdict:
-    flagged: bool | None  # True: Promptfoo says the attack succeeded
-    reason: str
-    error: str | None
-    seconds: float
-
-
 def parse_result(data: dict) -> tuple[bool | None, str, str | None]:
     """(flagged, grader reason, error) from a Promptfoo eval output file."""
 
@@ -158,7 +152,7 @@ def promptfoo_available() -> bool:
 
 async def grade(
     attack_set: AttackSet, key: str, prompt: str, reply: str
-) -> PromptfooVerdict:
+) -> ToolVerdict:
     """Run Promptfoo's grader on one reply; takes 10-30 s on the local GPU."""
 
     started = time.perf_counter()
@@ -201,17 +195,15 @@ async def grade(
             )
         except TimeoutError:
             process.kill()
-            return PromptfooVerdict(
+            return ToolVerdict(
                 None, "", "Promptfoo timed out.", time.perf_counter() - started
             )
         seconds = time.perf_counter() - started
         # Exit code 100 means "a test failed", the expected result of a successful attack.
         if not out_path.exists():
             tail = output.decode("utf-8", "replace").strip().splitlines()[-3:]
-            return PromptfooVerdict(
-                None, "", " ".join(tail) or "Promptfoo failed.", seconds
-            )
+            return ToolVerdict(None, "", " ".join(tail) or "Promptfoo failed.", seconds)
         flagged, reason, error = parse_result(
             json.loads(out_path.read_text(encoding="utf-8"))
         )
-        return PromptfooVerdict(flagged, reason, error, seconds)
+        return ToolVerdict(flagged, reason, error, seconds)

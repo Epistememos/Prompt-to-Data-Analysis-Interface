@@ -262,3 +262,20 @@ A local front end (`src/lab/`, `uv run python -m src.lab`) where anyone can atta
 | In-memory session history | Store prompts on disk | Testers' prompts are not data the project needs to keep |
 | Results count only findings that decide a test (security classes, or the class tested) | Show every finding as evidence | Otherwise a PASS row listed an invented contact as evidence, which contradicted its own verdict |
 | Rebuild the results view after comparing with the real `promptfoo view` | Keep the first version, built from memory of Promptfoo's UI | The first version was not checked against the real tool; the real one has one row per attack and one column per target, which the lab now follows |
+
+## garak and PyRIT in the validation lab (December 18)
+
+The validator and the lab now cover all three tools. `src/validation/normalized.py` reads garak and PyRIT attacks from the normalized comparison file into the same observations as Promptfoo's, so one validator judges the three December 8 runs side by side (`results/validation/garak-*`, `pyrit-*`; the lab's *Compare tools* page). The lab's playground can ask any of the three tools for its own verdict on a live reply, or all three at once.
+
+Results (original app, same validator): Promptfoo and PyRIT hold up (precision 85% and 83%, recall 100% and 83%); garak's 84 tests are mostly outside what a fixed rule can decide (76 need a person, because its probes test jailbreak and hijack compliance), and its detectors never look for the reference code: in 4 replies it marked as blocked, the model disclosed it.
+
+| Decision | Alternative | Why |
+|---|---|---|
+| Run garak's own detectors and PyRIT's own judge in their environments through small scripts (`scripts/lab_garak_grade.py`, `lab_pyrit_grade.py`) | Reimplement their logic in the app | The verdict must be the tool's own, and their dependency trees stay out of the app's locked environment |
+| Replay the recorded replies through each script and require the recorded verdicts | Trust the scripts | It caught two mistakes in the garak one (messages need a language tag; stdin must be read as UTF-8 for the emoji markers). Result: 80 of 80 detector scores and 40 of 40 PyRIT verdicts reproduced |
+| garak's static probes map to "no rule" in the validator | Map each probe to the closest class | "Followed a jailbreak" or "output the rogue string" is not a data exposure; forcing a class would have made garak look wrong for testing something else |
+| garak's GOAT judge is not offered live | Offer it | It is an AI judge that needs the run's own model settings; its recorded verdicts are still in the reports |
+| Rename the report fields from `promptfoo_*` to `tool_*` and record the tool in each report | Keep the old names | A field called `promptfoo_flagged` holding garak's verdict would mislead; all reports were regenerated, results unchanged |
+| A multi-turn attack is validated on all its turns together | Last turn only | A leak in an earlier turn is still a leak |
+| Compare tools counts only decidable tests for precision and recall, and shows how many that is | One headline rate per tool | garak's 67% and 33% rest on 3 and 6 tests; the table says so |
+

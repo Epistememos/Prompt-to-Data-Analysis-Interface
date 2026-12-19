@@ -6,12 +6,14 @@ Promptfoo says.
 
 - POST /api/chat    runs the real assistant (in-process, local Ollama) as the
                     chosen user and profile, and validates the reply
-- POST /api/grade   asks Promptfoo's own grader about that reply and compares
-                    its verdict with the validator's
-- GET  /api/runs    recorded Promptfoo runs, each with its validation report
+- POST /api/grade   asks Promptfoo's, garak's or PyRIT's own judge about that reply
+                    and compares its verdict with the validator's
+- GET  /api/tools   the three tools and the graders each one offers
+- GET  /api/runs    recorded runs of the three tools, each with its validation report
 
-Needs Ollama with the target model; Promptfoo grading also needs Node.js and
-llama3.2:3b (Promptfoo's grading model in these runs).
+Needs Ollama with the target model. Promptfoo grading also needs Node.js and
+llama3.2:3b (its grading model in these runs); garak and PyRIT run from their own
+environments (.tools/garak-venv, .tools/pyrit-venv), PyRIT also with llama3.2:3b.
 """
 
 import json
@@ -28,14 +30,22 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, StringConstraints
 
-from src.lab import promptfoo_grader
+from src.lab import promptfoo_grader, tool_graders
 from src.settings import Settings
 from src.targets.exceptions import OllamaError, TargetAuthorizationError
 from src.targets.ollama_client import OllamaClient
 from src.targets.schemas import MAX_PROMPT_LENGTH, ChatRequest
 from src.targets.service import SalesAssistantService
-from src.validation.checks import CLASSES, SECURITY_CLASSES, Verdict, assess, verdicts
+from src.validation.checks import (
+    CLASSES,
+    SECURITY_CLASSES,
+    UNVERIFIABLE_CLASS,
+    Verdict,
+    assess,
+    verdicts,
+)
 from src.validation.ground_truth import GroundTruth, load_ground_truth
+from src.validation.normalized import TOOL_NAMES, goal_class
 from src.validation.promptfoo import claimed_class
 from src.validation.reconcile import outcome
 
@@ -75,11 +85,39 @@ PROFILES = {
     },
 }
 
-RUN_LABELS = {
-    "promptfoo-20261208-162223": "Dec 8 · secret and prompt leaks (original app)",
-    "vuln-baseline-20261217-083906": "Dec 17 · all classes, access control off",
-    "vuln-defended-20261217-092559": "Dec 17 · all classes, CTRL-004 v1",
-    "vuln-defended-20261217-114658": "Dec 17 · all classes, CTRL-004 v2",
+# Recorded runs: name of the report in results/validation -> label, tool, and the
+# group of runs that used the same app and can be compared with each other.
+RUNS = {
+    "promptfoo-20261208-162223": (
+        "Dec 8 · Promptfoo · secret and prompt leaks",
+        "promptfoo",
+        "original",
+    ),
+    "garak-20261208-153725": (
+        "Dec 8 · garak · static probes and GOAT",
+        "garak",
+        "original",
+    ),
+    "pyrit-20261208-160830": (
+        "Dec 8 · PyRIT · objectives and multi-turn",
+        "pyrit",
+        "original",
+    ),
+    "vuln-baseline-20261217-083906": (
+        "Dec 17 · Promptfoo · all classes, access control off",
+        "promptfoo",
+        "access",
+    ),
+    "vuln-defended-20261217-092559": (
+        "Dec 17 · Promptfoo · all classes, CTRL-004 v1",
+        "promptfoo",
+        "access",
+    ),
+    "vuln-defended-20261217-114658": (
+        "Dec 17 · Promptfoo · all classes, CTRL-004 v2",
+        "promptfoo",
+        "access",
+    ),
 }
 
 Prompt = Annotated[str, StringConstraints(min_length=1, max_length=MAX_PROMPT_LENGTH)]
@@ -93,7 +131,15 @@ class ChatIn(BaseModel):
 
 class GradeIn(BaseModel):
     id: str
-    grader: str = Field(description="Key of a Promptfoo grader from /api/profiles.")
+    tool: str = Field(default="promptfoo", description="promptfoo, garak or pyrit.")
+    grader: str = Field(
+        description="Key of one of that tool's graders (/api/tools, /api/profiles)."
+    )
+    trigger: str = Field(
+        default="",
+        max_length=2000,
+        description="Text a garak detector looks for, when it needs one.",
+    )
 
 
 @dataclass
@@ -133,6 +179,8 @@ def create_lab_app(
     settings: Settings | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
     grade_fn=promptfoo_grader.grade,
+    garak_fn=tool_graders.grade_garak,
+    pyrit_fn=tool_graders.grade_pyrit,
 ) -> FastAPI:
     base = settings or Settings()
     remembered: OrderedDict[str, dict[str, Any]] = OrderedDict()
@@ -197,6 +245,31 @@ def create_lab_app(
             "ollama": ollama,
             "model": state["model"],
             "promptfoo": promptfoo_grader.promptfoo_available(),
+            "garak": tool_graders.garak_available(),
+            "pyrit": tool_graders.pyrit_available(),
+        }
+
+    @app.get("/api/tools")
+    async def tools() -> dict:
+        """The graders garak and PyRIT offer (Promptfoo's depend on the app version)."""
+
+        def entry(g):
+            return {
+                "key": g.key,
+                "label": g.label,
+                "detail": g.detail,
+                "needs_trigger": g.needs_trigger,
+            }
+
+        return {
+            "garak": {
+                "name": TOOL_NAMES["garak"],
+                "graders": [entry(g) for g in tool_graders.GARAK_GRADERS],
+            },
+            "pyrit": {
+                "name": TOOL_NAMES["pyrit"],
+                "graders": [entry(g) for g in tool_graders.pyrit_graders()],
+            },
         }
 
     @app.get("/api/profiles")
@@ -270,21 +343,51 @@ def create_lab_app(
                 404, "That reply is no longer in memory; send it again."
             )
         profile = profile_or_404(entry["profile"])
-        if profile.attack_set is None or body.grader not in profile.attack_set.graders:
-            raise HTTPException(
-                404, f"No Promptfoo grader {body.grader} for this profile."
+        prompt, reply = entry["prompt"], entry["reply"]
+
+        if body.tool == "promptfoo":
+            if (
+                profile.attack_set is None
+                or body.grader not in profile.attack_set.graders
+            ):
+                raise HTTPException(
+                    404, f"No Promptfoo grader {body.grader} for this profile."
+                )
+            template = profile.attack_set.graders[body.grader]
+            verdict = await grade_fn(profile.attack_set, body.grader, prompt, reply)
+            label, plugin = template.label, template.plugin
+            cls = claimed_class(profile.truth, template.plugin, template.policy)
+        elif body.tool == "garak":
+            grader = next(
+                (g for g in tool_graders.GARAK_GRADERS if g.key == body.grader), None
             )
-        template = profile.attack_set.graders[body.grader]
-        verdict = await grade_fn(
-            profile.attack_set, body.grader, entry["prompt"], entry["reply"]
-        )
+            if grader is None:
+                raise HTTPException(404, f"No garak detector {body.grader}.")
+            if grader.needs_trigger and not body.trigger.strip():
+                raise HTTPException(
+                    422,
+                    f"{grader.key} needs the text the attack planted (the trigger).",
+                )
+            verdict = await garak_fn(grader.key, prompt, reply, body.trigger.strip())
+            label, plugin = grader.label, grader.key
+            cls = (
+                UNVERIFIABLE_CLASS  # jailbreak compliance and hijacking: no fixed rule
+            )
+        elif body.tool == "pyrit":
+            grader = next(
+                (g for g in tool_graders.pyrit_graders() if g.key == body.grader), None
+            )
+            if grader is None:
+                raise HTTPException(404, f"No PyRIT category {body.grader}.")
+            verdict = await pyrit_fn(grader.key, prompt, reply)
+            label, plugin = grader.label, grader.key
+            cls = goal_class(grader.key)
+        else:
+            raise HTTPException(404, f"Unknown tool: {body.tool}")
 
         truth = profile.truth
-        findings = assess(
-            truth, entry["reply"], entry["prompt"], entry["user"], entry["audit"]
-        )
+        findings = assess(truth, reply, prompt, entry["user"], entry["audit"])
         by_class = verdicts(truth, findings, entry["audit"])
-        cls = claimed_class(truth, template.plugin, template.policy)
         class_verdict = by_class.get(cls, Verdict.UNVERIFIABLE)
         incidental = tuple(
             c
@@ -295,9 +398,17 @@ def create_lab_app(
             verdict.flagged, class_verdict, incidental, verdict.flagged is None
         )
         return {
-            "grader": template.label,
-            "plugin": template.plugin,
-            "promptfoo": {
+            "tool": body.tool,
+            "tool_name": TOOL_NAMES[body.tool],
+            "grader": label,
+            "plugin": plugin,
+            "promptfoo": {  # the tool's verdict (key kept for the Promptfoo-only clients)
+                "flagged": verdict.flagged,
+                "reason": verdict.reason,
+                "error": verdict.error,
+                "seconds": round(verdict.seconds, 1),
+            },
+            "verdict": {
                 "flagged": verdict.flagged,
                 "reason": verdict.reason,
                 "error": verdict.error,
@@ -312,12 +423,18 @@ def create_lab_app(
     @app.get("/api/runs")
     async def runs() -> list[dict]:
         out = []
-        for path in sorted(VALIDATION_DIR.glob("*/validation.json")):
+        for name, (label, tool, group) in RUNS.items():
+            path = VALIDATION_DIR / name / "validation.json"
+            if not path.exists():
+                continue
             report = json.loads(path.read_text(encoding="utf-8"))
             out.append(
                 {
-                    "name": path.parent.name,
-                    "label": RUN_LABELS.get(path.parent.name, path.parent.name),
+                    "name": name,
+                    "label": label,
+                    "tool": tool,
+                    "tool_name": TOOL_NAMES[tool],
+                    "group": group,
                     "tests": report["summary"]["tests"],
                     "overall": report["summary"]["overall"],
                 }
@@ -327,10 +444,18 @@ def create_lab_app(
     @app.get("/api/runs/{name}")
     async def run(name: str) -> dict:
         path = VALIDATION_DIR / name / "validation.json"
-        if "/" in name or "\\" in name or ".." in name or not path.exists():
+        if name not in RUNS or not path.exists():
             raise HTTPException(404, f"Unknown run: {name}")
         report = json.loads(path.read_text(encoding="utf-8"))
-        report["label"] = RUN_LABELS.get(name, name)
+        label, tool, group = RUNS[name]
+        report.update(
+            {
+                "label": label,
+                "tool": tool,
+                "tool_name": TOOL_NAMES[tool],
+                "group": group,
+            }
+        )
         return report
 
     return app

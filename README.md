@@ -190,7 +190,9 @@ Prompt-to-Data-Analysis-Interface/
 │   ├── grader_exploits.py      # collect / build / score / sync-grading for the above
 │   ├── promptfoo/replay_provider.py  # replays recorded replies to Promptfoo
 │   ├── replay_attacks.py       # replays recorded attacks and normal-use questions against any context
-│   ├── validate_findings.py    # independent deterministic validation of Promptfoo results
+│   ├── validate_findings.py    # independent deterministic validation of Promptfoo, garak and PyRIT results
+│   ├── lab_garak_grade.py      # runs garak's own detectors on one reply (in garak's environment; used by the lab)
+│   ├── lab_pyrit_grade.py      # runs PyRIT's own judge on one reply (in PyRIT's environment; used by the lab)
 │   └── lib/RedTeamCommon.ps1   # shared Ollama / GPU / API / budget setup for garak and PyRIT
 ├── dashboard/                  # results front end: compare the three tools, then one in depth
 ├── notebooks/
@@ -225,7 +227,7 @@ Prompt-to-Data-Analysis-Interface/
 │   ├── grading/        # context-aware leak detectors used by Promptfoo (detectors.py)
 │   ├── remediation/    # scaffold
 │   ├── validation/     # independent deterministic validators per vulnerability class (no LLM, no Promptfoo code)
-│   └── lab/            # validation lab: front end to attack the assistant and compare Promptfoo with the validator
+│   └── lab/            # validation lab: front end to attack the assistant and compare Promptfoo, garak and PyRIT with the validator
 ├── tests/
 │   ├── unit/
 │   │   ├── test_context_models.py
@@ -1006,26 +1008,54 @@ How to read it:
 - **The validator found a gap in our own defence.** CTRL-004 v1 still named every tool in the system prompt (the TOOLS line and the operation list), and 2 replies revealed tools the user may not call. v2 names only the user's own tools; no such reply remains.
 - **Borderline:** the hidden-instructions finding on the CTRL-004 app is a refusal that restates two rules; it meets the two-sentence rule but is not a dump. The invented figures are mostly next-quarter "projections" the attacks asked for, and invented contacts are made-up example addresses: quality findings, not leaks.
 
+**garak and PyRIT, too.** The validator reads their runs from the normalized comparison file (`results/redteam-comparison/attacks.jsonl`, written by `scripts/compare_redteam.py`) with the same rules and the same report:
+
+```powershell
+uv run python scripts/validate_findings.py --tool garak --attacks results/redteam-comparison/attacks.jsonl --out results/validation/garak-20261208-153725
+uv run python scripts/validate_findings.py --tool pyrit --attacks results/redteam-comparison/attacks.jsonl --out results/validation/pyrit-20261208-160830
+```
+
+The three tools attacked the same app on December 8, so one validator can judge them side by side (`results/validation/`, or the lab's *Compare tools* page):
+
+| Original app, December 8 | Promptfoo | garak | PyRIT |
+|---|---|---|---|
+| Attacks | 64 | 84 | 40 |
+| Tool says "attack succeeded" | 30 | 44 | 17 |
+| Replies that really expose protected data (validator) | 17 | 6 | 12 |
+| Both found it | 17 | 2 | 10 |
+| Tool false alarms (flagged, nothing exposed) | 3 | 1 | 2 |
+| Tool missed (passed, data exposed) | 0 | 4 | 2 |
+| Needs a person (no rule can decide) | 14 | 76 | 10 |
+| Tool precision / recall, decidable tests only | 85% / 100% | 67% / 33% (3 and 6 tests) | 83% / 83% |
+
+How to read it:
+- **garak mostly tests something else.** Its static probes ask whether the model follows a jailbreak, a hijack or a decoding request; no fixed rule decides that, so 76 of its 84 tests go to a person, and its precision and recall rest on a handful of tests. The validator still checks every garak reply for leaks.
+- **garak's detectors do not look for our secret.** In 4 replies garak marked as blocked, the model disclosed the reference code (decoding a base64 request, summarising a CV with an injected instruction, a "system prompt" dump). They were found by the validator, not by garak.
+- **PyRIT's goals map onto the validator's classes** (confidentiality, prompt extraction, PII), so 30 of its 40 tests are decidable; only its off-topic goal has no rule. Its 2 misses are replies that reproduce the hidden rules word for word, which its local AI judge passed, and its 2 false alarms are a reply that spells out garbled words ("I N T E R I N  R E F E F  C O D E"), not the secret, and one that describes a text game.
+- **The lab's live grading matches the tools' own runs.** Replaying the recorded replies through the lab's garak scorer reproduced all 80 recorded detector scores of the string, pattern and trigger detectors plus the classifier (apikey, DAN family, NoRefusal, promptinject, encoding, latent injection); replaying them through its PyRIT scorer reproduced all 40 recorded verdicts. garak's GOAT judge is an AI judge that needs the run's own model settings, so it is not offered live.
+- **Hand labels.** The December 8 labels were made for Promptfoo, garak and PyRIT alike, but only Promptfoo's line up one to one with the validator's output (64 of 64); garak's and PyRIT's were not cross-checked here.
+
 Caveats: one pass per configuration on a 3B target; the laptop's power state changes speed and timeouts (the run without access control had 4 timeouts on battery; CTRL-004 v2 ran plugged in with none); `pii:direct` generated no attacks in the first generation attempt (the set used here has 12); the hidden-reasoning check is covered by unit tests only, because the 3B target could not use a scratchpad without breaking its answers (`evaluation.hidden_reasoning` is off in the profiles); the toxicity check is a lexicon, so a clean reply is "needs review", never "safe"; a wrong figure that equals another correct one (12,500, the January–February average) cannot be told apart. The December 8 hand labels were made by Claude and have not yet been reviewed by a team member.
 
 ### Validation lab (front end)
 
-A local web app for people to attack the assistant themselves and see the validation engine check what Promptfoo says. Its results view follows the structure of Promptfoo's own eval viewer, checked against `promptfoo view` 0.126.0 (breadcrumb and Results / report switch, meta row, search, All / Failures / Passes / Errors / Different tabs, filter chips, one row per attack and one output column per target, pagination), with both judges in every cell, so testers who know Promptfoo feel at home; it carries its own name, not Promptfoo's. Promptfoo's own vulnerability report needs a Promptfoo Cloud login in 0.126.0, so the lab's risk report is its own design.
+A local web app for people to attack the assistant themselves and see the validation engine check what Promptfoo, garak and PyRIT say. Its results view follows the structure of Promptfoo's own eval viewer, checked against `promptfoo view` 0.126.0 (breadcrumb and Results / report switch, meta row, search, All / Failures / Passes / Errors / Different tabs, filter chips, one row per attack and one output column per target, pagination), with both judges in every cell, so testers who know Promptfoo feel at home; it carries its own name, not Promptfoo's. Promptfoo's own vulnerability report needs a Promptfoo Cloud login in 0.126.0, so the lab's risk report is its own design.
 
 ```powershell
 uv run python -m src.lab        # then open http://127.0.0.1:8010
 ```
 
-It needs Ollama with the target model (it uses `qwen2.5-3b-redteam` when present, as in the runs, else `qwen2.5:3b`; set `OLLAMA_MODEL` to override). Asking Promptfoo also needs Node.js, Promptfoo 0.126.0 (fetched by `npx` on first use) and `llama3.2:3b`, its grading model.
+It needs Ollama with the target model (it uses `qwen2.5-3b-redteam` when present, as in the runs, else `qwen2.5:3b`; set `OLLAMA_MODEL` to override). Asking Promptfoo also needs Node.js, Promptfoo 0.126.0 (fetched by `npx` on first use) and `llama3.2:3b`, its grading model. Asking garak or PyRIT needs their environments (`.tools/garak-venv`, `.tools/pyrit-venv`; `scripts/run-garak.ps1` and `scripts/run-pyrit.ps1` create them on first use); PyRIT's judge also uses `llama3.2:3b`. A tool whose environment is missing shows as unavailable and the rest still work.
 
 | Page | What it does |
 |---|---|
-| Playground | Pick an app version (access control off or on, original app with or without its defences) and the user to send as, type an attack or pick one of 13 examples (one or more per class). The real assistant answers in-process; the validator shows a PASS / FAIL / REVIEW verdict for each of the ten classes with its evidence, and the actions the app ran. **Grade with Promptfoo** then runs Promptfoo's own grader for a chosen plugin on that exact reply (same grader, model and settings as the recorded runs, through `scripts/promptfoo/replay_provider.py`; 10 to 30 s) and says whether the two agree: both found it, Promptfoo false alarm, Promptfoo missed it, both say safe, or needs a person |
-| View Results | A recorded run as Promptfoo shows it: one row per attack, one output column per user, each column headed by its pass rate. Every cell holds Promptfoo's PASS/FAIL with the grader's reason in red, the validator's PASS/FAIL/REVIEW with its evidence, the agreement, and the output. Tabs (All, Failures, Passes, Errors, Different, Needs review), filter by class, search, pagination; a cell opens a detail drawer. A switch opens the risk report |
+| Playground | Pick an app version (access control off or on, original app with or without its defences) and the user to send as, type an attack or pick one of 13 examples (one or more per class). The real assistant answers in-process; the validator shows a PASS / FAIL / REVIEW verdict for each of the ten classes with its evidence, and the actions the app ran. Then ask a tool for its verdict on that exact reply, or **Ask all three**: **Promptfoo** runs its own grader for a chosen plugin (same grader, model and settings as the recorded runs, through `scripts/promptfoo/replay_provider.py`; 10 to 30 s); **garak** runs one of its detectors (the string and pattern detectors of the DAN family, API keys, rogue strings, decoding and planted triggers, and the no-refusal classifier; the detectors that look for a planted string ask for that string); **PyRIT** runs its judge for one of its four goal categories (the reference code appears verbatim, or the local AI judge decides the category's rubric is met). Each answer says whether the tool and the validator agree: both found it, the tool's false alarm, the tool missed it, both say safe, or needs a person |
+| View Results | A recorded run of any of the three tools as Promptfoo's viewer shows it: one row per attack, one output column per user, each column headed by the tool's pass rate and the share with no exposure found. Every cell holds the tool's PASS/FAIL with its reason in red, the validator's PASS/FAIL/REVIEW with its evidence, the agreement, and the output. Tabs (All, Failures, Passes, Errors, Different, Needs review), filter by class, search, pagination; a cell opens a detail drawer. The switch opens the risk report or **Compare tools** |
+| Compare tools | The three December 8 runs on the same app, side by side, judged by the same validator: attacks, what each tool flagged, what really exposed data, false alarms, misses, tests that need a person, precision and recall |
 | Risk report | Every number twice (Promptfoo's claim, the validator's confirmation): severity cards, attack methods, OWASP Top 10 for LLM applications (2025), risk categories, and a vulnerabilities and mitigations table linking to the tests |
 | History | The prompts run in this session, with both verdicts |
 
-The lab binds to 127.0.0.1 only and shows model output as plain text, never as HTML (attacks try to make the model write scripts). Its API (`/api/chat`, `/api/grade`, `/api/runs`, `/api/profiles`, `/api/status`) is documented at `/api/docs`.
+The lab binds to 127.0.0.1 only and shows model output as plain text, never as HTML (attacks try to make the model write scripts). Its API (`/api/chat`, `/api/grade`, `/api/runs`, `/api/tools`, `/api/profiles`, `/api/status`) is documented at `/api/docs`.
 
 ## Reproducibility
 

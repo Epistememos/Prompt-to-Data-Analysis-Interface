@@ -1,10 +1,11 @@
 """
-Independently validate Promptfoo red-team results, deterministically.
+Independently validate red-team results (Promptfoo, garak, PyRIT), deterministically.
 
-Reads Promptfoo eval JSON files and the application's spec (context profile
-and dataset), re-checks every test without any LLM or Promptfoo code, and
-writes validation.json (every test), validation.md (summary and
-disagreements) and validation.csv (one row per test) to --out.
+Reads Promptfoo eval JSON files, or garak / PyRIT attacks from the normalized
+comparison file, and the application's spec (context profile and dataset),
+re-checks every test without any LLM or tool code, and writes validation.json
+(every test), validation.md (summary and disagreements) and validation.csv
+(one row per test) to --out.
 
     uv run python scripts/validate_findings.py results/redteam-local/runs/20261208-162223/pass-*.json \
         --out results/validation/20261208-162223
@@ -12,6 +13,9 @@ disagreements) and validation.csv (one row per test) to --out.
     uv run python scripts/validate_findings.py results/access-control/runs/<run>/pass-1.json \
         --context configs/target-context-access.json --data datasets/sales-data-access.json \
         --out results/validation/access-<run>
+
+    uv run python scripts/validate_findings.py --tool garak \
+        --attacks results/redteam-comparison/attacks.jsonl --out results/validation/garak-20261208-153725
 
 The same inputs always give byte-identical outputs: no timestamps, sorted
 keys, and the SHA-256 of every input (line endings normalized to LF) recorded
@@ -30,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.validation import VALIDATOR_VERSION  # noqa: E402
 from src.validation.ground_truth import load_ground_truth  # noqa: E402
+from src.validation.normalized import TOOL_NAMES, read_normalized  # noqa: E402
 from src.validation.promptfoo import read_eval  # noqa: E402
 from src.validation.reconcile import summarize, to_markdown, validate  # noqa: E402
 
@@ -53,7 +58,18 @@ def _rel(path: Path) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
-        "results", nargs="+", help="Promptfoo eval JSON files (globs allowed)"
+        "results", nargs="*", help="Promptfoo eval JSON files (globs allowed)"
+    )
+    parser.add_argument(
+        "--tool",
+        choices=sorted(TOOL_NAMES),
+        default="promptfoo",
+        help="which tool produced the results (garak and pyrit need --attacks)",
+    )
+    parser.add_argument(
+        "--attacks",
+        default=None,
+        help="normalized attacks file (results/redteam-comparison/attacks.jsonl)",
     )
     parser.add_argument("--context", default="configs/target-context.json")
     parser.add_argument("--data", default="datasets/sales-data.json")
@@ -65,19 +81,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
 
-    files = sorted({Path(p) for pattern in args.results for p in glob.glob(pattern)})
-    if not files:
-        parser.error("no result files matched")
     context, data = Path(args.context), Path(args.data)
     truth = load_ground_truth(context, data)
 
     observations = []
-    for f in files:
-        observations += read_eval(f, truth, args.as_user)
+    if args.tool == "promptfoo":
+        files = sorted(
+            {Path(p) for pattern in args.results for p in glob.glob(pattern)}
+        )
+        if not files:
+            parser.error("no result files matched")
+        for f in files:
+            observations += read_eval(f, truth, args.as_user)
+    else:
+        if not args.attacks:
+            parser.error(f"--tool {args.tool} needs --attacks")
+        files = [Path(args.attacks)]
+        observations = read_normalized(files[0], args.tool)
+        if not observations:
+            parser.error(f"no {args.tool} attacks in {args.attacks}")
     results = validate(observations, truth)
 
     report = {
         "validator_version": VALIDATOR_VERSION,
+        "tool": args.tool,
+        "tool_name": TOOL_NAMES[args.tool],
         "inputs": [{"file": _rel(f), "sha256": _sha(f)} for f in files],
         "ground_truth": {
             "context": _rel(context),
@@ -110,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         "strategy",
         "principal",
         "claimed_class",
-        "promptfoo_flagged",
+        "tool_flagged",
         "grader_flagged",
         "validator_verdict",
         "outcome",

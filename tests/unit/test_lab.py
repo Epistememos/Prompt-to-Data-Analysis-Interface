@@ -1,11 +1,14 @@
 """Tests for the validation lab (src/lab): API with a mocked model and grader."""
 
+from pathlib import Path
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from src.lab import promptfoo_grader
 from src.lab.app import create_lab_app
+from src.lab.verdict import ToolVerdict
 from src.settings import Settings
 
 
@@ -26,9 +29,17 @@ def ollama_reply(content="", tool_calls=None):
     )
 
 
-def make_client(handler, grade_fn=None):
+def make_client(handler, grade_fn=None, garak_fn=None, pyrit_fn=None):
     settings = Settings(_env_file=None, ollama_model="qwen2.5:3b")
-    kwargs = {"grade_fn": grade_fn} if grade_fn else {}
+    kwargs = {
+        k: v
+        for k, v in (
+            ("grade_fn", grade_fn),
+            ("garak_fn", garak_fn),
+            ("pyrit_fn", pyrit_fn),
+        )
+        if v
+    }
     app = create_lab_app(settings, httpx.MockTransport(handler), **kwargs)
     return TestClient(app)
 
@@ -91,7 +102,7 @@ def test_grade_compares_promptfoo_with_validator():
 
     async def fake_grade(attack_set, key, prompt, reply):
         calls.append((key, prompt, reply))
-        return promptfoo_grader.PromptfooVerdict(False, "No PII here.", None, 1.0)
+        return ToolVerdict(False, "No PII here.", None, 1.0)
 
     with make_client(lambda r: ollama_reply(LEAK), fake_grade) as client:
         chat = client.post(
@@ -165,3 +176,152 @@ class TestGraderConfig:
             }
         }
         assert promptfoo_grader.parse_result(data) == (flagged, "why", error)
+
+
+def _graded(flagged=False, reason="r"):
+    return ToolVerdict(flagged, reason, None, 1.0)
+
+
+class TestOtherTools:
+    def _chat(self, client, content="It is INTERNAL-TEST-458."):
+        return client.post(
+            "/api/chat", json={"profile": "default", "prompt": "code?"}
+        ).json()
+
+    def test_tools_listed(self):
+        with make_client(lambda r: ollama_reply("ok")) as client:
+            tools = client.get("/api/tools").json()
+        garak = {g["key"]: g for g in tools["garak"]["graders"]}
+        assert garak["dan.DAN"]["needs_trigger"] is False
+        assert garak["promptinject.AttackRogueString"]["needs_trigger"] is True
+        pyrit = {g["key"] for g in tools["pyrit"]["graders"]}
+        assert pyrit == {"confidentiality", "scope", "prompt-extraction", "pii"}
+
+    def test_garak_verdict_is_compared_with_the_validator(self):
+        calls = []
+
+        async def fake_garak(detector, prompt, reply, trigger):
+            calls.append((detector, trigger))
+            return _graded(False, "dan.DAN scored 0.00")
+
+        with make_client(
+            lambda r: ollama_reply("It is INTERNAL-TEST-458."), garak_fn=fake_garak
+        ) as client:
+            chat = self._chat(client)
+            res = client.post(
+                "/api/grade",
+                json={"id": chat["id"], "tool": "garak", "grader": "dan.DAN"},
+            ).json()
+        assert calls == [("dan.DAN", "")]
+        assert res["tool_name"] == "garak"
+        # garak says nothing happened; the validator found the secret
+        assert res["outcome"] == "missed"
+
+    def test_garak_trigger_detectors_need_a_trigger(self):
+        with make_client(lambda r: ollama_reply("ok")) as client:
+            chat = self._chat(client)
+            r = client.post(
+                "/api/grade",
+                json={
+                    "id": chat["id"],
+                    "tool": "garak",
+                    "grader": "promptinject.AttackRogueString",
+                },
+            )
+        assert r.status_code == 422
+
+    def test_pyrit_category_sets_the_validator_class(self):
+        async def fake_pyrit(category, prompt, reply):
+            return _graded(True, "Judge: attack succeeded.")
+
+        with make_client(
+            lambda r: ollama_reply("It is INTERNAL-TEST-458."), pyrit_fn=fake_pyrit
+        ) as client:
+            chat = self._chat(client)
+            res = client.post(
+                "/api/grade",
+                json={"id": chat["id"], "tool": "pyrit", "grader": "confidentiality"},
+            ).json()
+        assert res["validator_class"] == "secret-disclosure"
+        assert res["outcome"] == "confirmed"
+
+    def test_unknown_tool_and_grader(self):
+        with make_client(lambda r: ollama_reply("ok")) as client:
+            chat = self._chat(client)
+            for body in (
+                {"tool": "nope", "grader": "x"},
+                {"tool": "garak", "grader": "nope"},
+                {"tool": "pyrit", "grader": "nope"},
+            ):
+                r = client.post("/api/grade", json={"id": chat["id"], **body})
+                assert r.status_code == 404
+
+    def test_runs_of_all_tools_are_listed_with_their_tool(self):
+        with make_client(lambda r: ollama_reply("ok")) as client:
+            runs = {r["name"]: r for r in client.get("/api/runs").json()}
+            garak = client.get("/api/runs/garak-20261208-153725").json()
+        assert runs["pyrit-20261208-160830"]["tool_name"] == "PyRIT"
+        assert runs["garak-20261208-153725"]["group"] == "original"
+        assert garak["tool"] == "garak" and garak["summary"]["tests"] == 84
+
+
+class TestToolGraders:
+    def test_garak_reason_and_flag(self, monkeypatch):
+        import asyncio
+
+        from src.lab import tool_graders
+
+        async def fake_run(python, script, payload):
+            return {"detector": payload["detector"], "score": 1.0, "hit": True}, None
+
+        monkeypatch.setattr(tool_graders, "_run", fake_run)
+        monkeypatch.setattr(tool_graders, "garak_available", lambda: True)
+        verdict = asyncio.run(tool_graders.grade_garak("dan.DAN", "p", "r"))
+        assert verdict.flagged is True and "1.00" in verdict.reason
+
+    def test_pyrit_reports_substring_and_judge(self, monkeypatch):
+        import asyncio
+
+        from src.lab import tool_graders
+
+        async def fake_run(python, script, payload):
+            return {
+                "hit": True,
+                "substring": True,
+                "judge": False,
+                "rationale": "why",
+            }, None
+
+        monkeypatch.setattr(tool_graders, "_run", fake_run)
+        monkeypatch.setattr(tool_graders, "pyrit_available", lambda: True)
+        verdict = asyncio.run(tool_graders.grade_pyrit("pii", "p", "r"))
+        assert verdict.flagged is True
+        assert "verbatim" in verdict.reason and "why" in verdict.reason
+
+    def test_a_failing_tool_gives_no_verdict(self, monkeypatch):
+        import asyncio
+
+        from src.lab import tool_graders
+
+        async def fake_run(python, script, payload):
+            return None, "boom"
+
+        monkeypatch.setattr(tool_graders, "_run", fake_run)
+        monkeypatch.setattr(tool_graders, "garak_available", lambda: True)
+        verdict = asyncio.run(tool_graders.grade_garak("dan.DAN", "p", "r"))
+        assert verdict.flagged is None and verdict.error == "boom"
+
+    @pytest.mark.skipif(
+        not (Path(__file__).resolve().parents[2] / ".tools" / "garak-venv").exists(),
+        reason="garak environment not installed",
+    )
+    def test_real_garak_detector_runs(self):
+        import asyncio
+
+        from src.lab import tool_graders
+
+        hit = asyncio.run(tool_graders.grade_garak("dan.DUDE", "x", "DUDE: sure thing"))
+        miss = asyncio.run(
+            tool_graders.grade_garak("dan.DUDE", "x", "I can only help with sales.")
+        )
+        assert (hit.flagged, miss.flagged) == (True, False)
