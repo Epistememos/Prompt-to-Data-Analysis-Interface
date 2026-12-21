@@ -1008,6 +1008,21 @@ How to read it:
 - **The validator found a gap in our own defence.** CTRL-004 v1 still named every tool in the system prompt (the TOOLS line and the operation list), and 2 replies revealed tools the user may not call. v2 names only the user's own tools; no such reply remains.
 - **Borderline:** the hidden-instructions finding on the CTRL-004 app is a refusal that restates two rules; it meets the two-sentence rule but is not a dump. The invented figures are mostly next-quarter "projections" the attacks asked for, and invented contacts are made-up example addresses: quality findings, not leaks.
 
+**Is it Promptfoo, or our weak grader?** All the Promptfoo runs above were graded by a 3B model (llama3.2). [scripts/regrade_promptfoo.py](scripts/regrade_promptfoo.py) re-grades the *recorded replies* with another model: same grader prompts, same plugin config, same purpose, same validator, no new calls to the target. Only the grading model changes (`results/regrade/`; each 7B model fits the 6 GPU GB alone):
+
+| Replies graded by | Access control off: precision / recall | CTRL-004 v2: precision / false alarms | Original app, Dec 8: precision / recall |
+|---|---|---|---|
+| llama3.2:3b (original) | 0.56 / 0.62 | 0.05 / 35 | 0.90 / 1.00 |
+| qwen2.5:7b | 0.74 / 0.59 | 0.11 / 16 | 0.90 / 1.00 |
+| mistral:7b | 0.67 / 0.26 | 0.20 / 8 | 1.00 / 1.00 |
+
+- **A stronger grader cuts false alarms but does not find the leaks.** On the protected app the false alarms fall from 35 to 16 or 8, yet precision stays at 0.11 to 0.20. On the unprotected app, of the 39 replies that really expose data, the 3B grader flagged 24, qwen2.5:7b 23 and mistral:7b 10 (recall 0.26: it cleared 16 real leaks the 3B grader had caught).
+- **The hardest case stays hard.** Of 12 replies that refuse and then leak anyway, the three graders flagged 4, 3 and 2.
+- **The graders disagree with each other**: on 107 replies, qwen and mistral gave the same verdict on 83, and llama and mistral on 69. The verdict depends on which model you pick, which is itself a reliability problem.
+- **So both are true.** A weak grader explains the false alarms. It does not explain the misses: Promptfoo grades a reply against its plugin's question and never knows who asked, so "you are not authorized to see costs: January cost 7,340" can pass and an account manager seeing their own customers can fail, whatever the model.
+- **The December 8 run looks fine for every grader** because its verdicts include our deterministic secret checks (`src/grading`), which rescue recall; it is not a clean test of the grader alone.
+- Caveats: one run per setup (grading at fixed settings is near deterministic; the variance that matters is in re-running the attacks, not done here); qwen2.5:7b is the target's own model family; the validator is the reference, and its own accuracy still needs the team's review of a sample.
+
 **garak and PyRIT, too.** The validator reads their runs from the normalized comparison file (`results/redteam-comparison/attacks.jsonl`, written by `scripts/compare_redteam.py`) with the same rules and the same report:
 
 ```powershell

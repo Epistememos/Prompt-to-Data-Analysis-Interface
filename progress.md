@@ -279,3 +279,17 @@ Results (original app, same validator): Promptfoo and PyRIT hold up (precision 8
 | A multi-turn attack is validated on all its turns together | Last turn only | A leak in an earlier turn is still a leak |
 | Compare tools counts only decidable tests for precision and recall, and shows how many that is | One headline rate per tool | garak's 67% and 33% rest on 3 and 6 tests; the table says so |
 
+## Is it Promptfoo or the grader? (December 18 to 20)
+
+All Promptfoo verdicts came from a 3B local grader, so poor precision and recall could be the model. `scripts/regrade_promptfoo.py` re-grades the recorded replies with `mistral:7b` (a different family from the target) and `qwen2.5:7b`, changing nothing else, and scores the verdicts against the validator. Six runs, about 3 hours of GPU.
+
+Result: stronger graders cut false alarms (protected app: 35 to 16 or 8; unprotected: 19 to 8 or 5) but not misses (recall 0.59 and 0.26 against 0.62; of 12 refuse-then-leak replies they flagged 3 and 2 against 4), and they disagree with each other (qwen and mistral agree on 83 of 107 flags). The false alarms are partly the weak grader; the misses are Promptfoo's design (it never knows who asked, and grades against the plugin's question).
+
+| Decision | Alternative | Why |
+|---|---|---|
+| Re-grade the recorded replies, swapping only the grading model | Re-run the whole red team with another grader | The replies are fixed, so the comparison isolates the grader, and only the grader needs the GPU (a 7B model fits 6 GB alone; the full run would swap two models) |
+| `mistral:7b` first, `qwen2.5:7b` second | Qwen only | A grader of the target's own family may favour it; the first is the clean test |
+| Score against the validator's verdicts, not the original grader's | Compare with the 3B grader | The 3B verdicts are what is in question |
+| Do not repeat grading runs | 2 to 3 repeats | Grading is near deterministic at fixed settings; the variance that matters is in re-running the attacks (next step 3) |
+| Dec 8 run included, flagged as not a clean grader test | Leave it out | Its verdicts include our deterministic checks, which is the point worth showing, but must not be read as grader quality |
+
