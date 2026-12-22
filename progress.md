@@ -308,3 +308,22 @@ The validator has only been checked against hand labels that I made. A review by
 | Two reviewers, working separately | One | Cohen's kappa between them says how well-defined the question is; one reviewer's view cannot tell the validator's error from the reviewer's |
 | Self-contained HTML plus CSV export | A spreadsheet or the lab | Nothing to install or run; the lab needs Ollama |
 
+## The validator as a CI gate (December 22)
+
+PwC asked for a validation layer on top of Promptfoo; the gate makes it something a team runs on every build. `src/validation/promptfoo_assertion.py` is a Promptfoo assertion (the verdict of a test); `scripts/gate_promptfoo.py` prepares an attack set and writes the JUnit report and the exit code. The decision logic (`src/validation/gate.py`) does not depend on Promptfoo.
+
+What I checked first: Promptfoo gives a python assertion the provider's request body (so the user), the raw response (so the audit) and the test's metadata (so the plugin), and an assertion with `weight: 0` can fail without failing the test, so Promptfoo's own grader can stay in the report as information.
+
+The four decisions were the team lead's:
+
+| Decision | Alternative | Why |
+|---|---|---|
+| The validator decides; Promptfoo's grader is informational (`weight: 0`) | Both must pass; report only | On the protected app 35 of Promptfoo's 42 flags were false, so letting it block builds trains people to ignore the gate; its misses are exactly what the validator adds |
+| "Needs review" passes with a warning | Fail; pass silently | Failing would fail 76 of garak's 84 tests for a reason that is not a vulnerability; passing silently would hide where the validator has no opinion |
+| Only the six security classes fail a build | All ten | Invented figures and runaway output are quality issues a 3B model triggers often; they would drown real failures |
+| JUnit XML only | Add SARIF, a Markdown summary | JUnit is shown by every CI; SARIF needs a file location per finding, which a red-team test does not have |
+
+Defaults I chose without asking: timeouts and other tests with no verdict are reported as errors and fail the gate only with `--fail-on-error` (an infrastructure hiccup should not block a build, but must be visible); `prepare` is idempotent and sets every existing assertion of the attack set to weight 0, including `defaultTest` ones; the user is read from the request body, then a `user` variable, then an `as:<user>` label.
+
+Live check: 8 attacks x 2 users through real Promptfoo against the unprotected app: 16 tests, 4 fail, 2 warn, 10 pass, exit 1; Promptfoo's grader disagreed on 3.
+
